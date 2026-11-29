@@ -30,6 +30,7 @@ def main():
             rows = cur.fetchall()
             embeddings = model.encode(
                 [row[1] for row in rows],
+                prompt=config.EMBEDDING_INSTRUCTION,
                 normalize_embeddings=True,
                 batch_size=config.EMBEDDING_BATCH_SIZE,
                 show_progress_bar=True,

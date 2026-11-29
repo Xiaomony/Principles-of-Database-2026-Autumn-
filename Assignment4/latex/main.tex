@@ -51,6 +51,8 @@
 \postdate{}
 \setlength{\droptitle}{-8em}
 
+\newcommand{\embeddingModel}{Qwen/Qwen3-Embedding-0.6B}
+
 % document
 \begin{document}
 \maketitle
@@ -61,22 +63,22 @@
     \centering
     \begin{tabular}{@{}ll@{}}
         \toprule
-        CPU                                         & Intel Core Ultra 9 275HX (24 cores)                                                        \\
-        Memory                                      & 30 GiB                                                                                     \\
-        Storage device                              & 953.9 GB NVMe SSD                                                                          \\
-        Experiment filesystem                       & Btrfs, 226 GB partition                                                                    \\
-        Host OS                                     & Arch Linux (rolling)                                                                       \\
-        \textbf{Kernel}                             & \large\textbf{Linux 7.3.5-arch1-1, x86\_64}                                                \\
-        PostgreSQL client                           & \texttt{psql (PostgreSQL) 18.7}                                                            \\
-        \textbf{PostgreSQL server binary}           & {\large\textbf{\texttt{postgres (PostgreSQL) 18.7}}}                                       \\
+        CPU                                         & Intel Core Ultra 9 275HX (24 cores)                  \\
+        Memory                                      & 30 GiB                                               \\
+        Storage device                              & 953.9 GB NVMe SSD                                    \\
+        Experiment filesystem                       & Btrfs, 226 GB partition                              \\
+        Host OS                                     & Arch Linux (rolling)                                 \\
+        \textbf{Kernel}                             & \large\textbf{Linux 7.3.5-arch1-1, x86\_64}          \\
+        PostgreSQL client                           & \texttt{psql (PostgreSQL) 18.7}                      \\
+        \textbf{PostgreSQL server binary}           & {\large\textbf{\texttt{postgres (PostgreSQL) 18.7}}} \\
         \midrule
-        \textbf{Python}                             & \large\textbf{\texttt{Python 3.14.10}}                                                     \\
-        \textbf{Python PostgreSQL database adapter} & \large\textbf{\texttt{psycopg 3.3.9}}                                                      \\
-        \textbf{Python http client}                 & \large\textbf{\texttt{httpx 0.28.1}}                                                       \\
-        \textbf{Python pgvector support}            & \large\textbf{\texttt{pgvector 0.5.1}}                                                     \\
-        \textbf{Python embedding tool}              & \large\textbf{\texttt{sentence-transformers 6.3.0}}                                        \\
+        \textbf{Python}                             & \large\textbf{\texttt{Python 3.14.10}}               \\
+        \textbf{Python PostgreSQL database adapter} & \large\textbf{\texttt{psycopg 3.3.9}}                \\
+        \textbf{Python http client}                 & \large\textbf{\texttt{httpx 0.28.1}}                 \\
+        \textbf{Python pgvector support}            & \large\textbf{\texttt{pgvector 0.5.1}}               \\
+        \textbf{Python embedding tool}              & \large\textbf{\texttt{sentence-transformers 6.3.0}}  \\
         \midrule
-        \textbf{Embedding model}                    & \footnotesize\textbf{\texttt{sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}} \\
+        \textbf{Embedding model}                    & \large\textbf{\texttt{\embeddingModel}}              \\
         \bottomrule
     \end{tabular}
 \end{table}
@@ -143,6 +145,12 @@ Database(TMDB)}}\footnote{The Movie Database\\
 \newpage
 
 \section{Generate embeddings}
+
+\begin{enumerate}
+    \item After multiple attempts, I choosed \textbf{\texttt{\embeddingModel}}
+          as the embedding model for the following advantages:
+    \item
+\end{enumerate}
 
 \printendnotes
 \end{document}
