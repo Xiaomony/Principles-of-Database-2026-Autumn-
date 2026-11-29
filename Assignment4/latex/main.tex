@@ -59,23 +59,42 @@
 
 \begin{table}[h]
     \centering
-    \small
     \begin{tabular}{@{}ll@{}}
         \toprule
-        CPU                                         & Intel Core Ultra 9 275HX (24 cores)                  \\
-        Memory                                      & 30 GiB                                               \\
-        Storage device                              & 953.9 GB NVMe SSD                                    \\
-        Experiment filesystem                       & Btrfs, 226 GB partition                              \\
-        Host OS                                     & Arch Linux (rolling)                                 \\
-        \textbf{Kernel}                             & \large\textbf{Linux 7.3.5-arch1-1, x86\_64}          \\
-        PostgreSQL client                           & \texttt{psql (PostgreSQL) 18.7}                      \\
-        \textbf{PostgreSQL server binary}           & {\large\textbf{\texttt{postgres (PostgreSQL) 18.7}}} \\
-        \textbf{Python}                             & \large\textbf{\texttt{Python 3.14.10}}               \\
-        \textbf{Python PostgreSQL database adapter} & \large\textbf{\texttt{psycopg 3.3.9}}                \\
-        \textbf{Python http client}                 & \large\textbf{\texttt{httpx 0.28.1}}                 \\
+        CPU                                         & Intel Core Ultra 9 275HX (24 cores)                                                        \\
+        Memory                                      & 30 GiB                                                                                     \\
+        Storage device                              & 953.9 GB NVMe SSD                                                                          \\
+        Experiment filesystem                       & Btrfs, 226 GB partition                                                                    \\
+        Host OS                                     & Arch Linux (rolling)                                                                       \\
+        \textbf{Kernel}                             & \large\textbf{Linux 7.3.5-arch1-1, x86\_64}                                                \\
+        PostgreSQL client                           & \texttt{psql (PostgreSQL) 18.7}                                                            \\
+        \textbf{PostgreSQL server binary}           & {\large\textbf{\texttt{postgres (PostgreSQL) 18.7}}}                                       \\
+        \midrule
+        \textbf{Python}                             & \large\textbf{\texttt{Python 3.14.10}}                                                     \\
+        \textbf{Python PostgreSQL database adapter} & \large\textbf{\texttt{psycopg 3.3.9}}                                                      \\
+        \textbf{Python http client}                 & \large\textbf{\texttt{httpx 0.28.1}}                                                       \\
+        \textbf{Python pgvector support}            & \large\textbf{\texttt{pgvector 0.5.1}}                                                     \\
+        \textbf{Python embedding tool}              & \large\textbf{\texttt{sentence-transformers 6.3.0}}                                        \\
+        \midrule
+        \textbf{Embedding model}                    & \footnotesize\textbf{\texttt{sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}} \\
         \bottomrule
     \end{tabular}
 \end{table}
+
+\section{Setup}
+
+\begin{itemize}
+    \item Install \textbf{\texttt{Python}}, \textbf{\texttt{PostgreSQL}} and
+          \textbf{\texttt{pgvector}} with package manager
+    \item Enable \textbf{\texttt{pgvector}} in the database:
+          \begin{minted}{sql}
+            CREATE EXTENSION IF NOT EXISTS vector;
+          \end{minted}
+    \item Install the following Python dependencies:
+          \begin{minted}{shell}
+            pip install httpx "psycopg[binary]" sentence-transformers pgvector
+          \end{minted}
+\end{itemize}
 
 \section{Collecting Summary Data}
 
@@ -107,11 +126,10 @@ Database(TMDB)}}\footnote{The Movie Database\\
               \item Then use \textbf{AI} to generate a python function that
                     returns the corrcect name of these movies. Repeat the
                     process above again, but call this function to get the
-                    correct film name for the 3rd attempt when it fails in the
-                    first 2 requests.
+                    correct film name for the 3rd attempt when the first 2 fail.
           \end{itemize}
-    \item As a result, \textbf{\textit{\texttt{8979}}} movies are found and
-          \textbf{\textit{\texttt{225}}} aren't.
+    \item As a result, \textbf{\texttt{8979}} movies are found and
+          \textbf{\texttt{225}} aren't.
           \begin{figure}[htbp]
               \centering
               \includegraphics[width=0.8\textwidth]{./res/movie_summaries.png}
@@ -121,6 +139,10 @@ Database(TMDB)}}\footnote{The Movie Database\\
           Github}}\footnote{\mintinline{text}{crawl_summary_data.py} on Github\\
           \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Assignment4/crawl_summary_data.py}}.
 \end{enumerate}
+
+\newpage
+
+\section{Generate embeddings}
 
 \printendnotes
 \end{document}

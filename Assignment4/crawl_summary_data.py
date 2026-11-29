@@ -1,12 +1,12 @@
 import csv
 from concurrent.futures import ThreadPoolExecutor
 
+import config
 import httpx
 import psycopg
 from correct_title import correct_title
 from tqdm import tqdm
 
-TABLE_NAME = "movie_summary"
 MAX_THREADS = 20
 URL = "https://api.themoviedb.org/3/search/movie"
 
@@ -66,7 +66,9 @@ def crawl_and_insert(
     batch = []
 
     def insert(batch: list):
-        insert_cmd = f"INSERT INTO {TABLE_NAME} (movieid, summary) VALUES (%s, %s);"
+        insert_cmd = (
+            f"INSERT INTO {config.TABLE_NAME} (movieid, summary) VALUES (%s, %s);"
+        )
         insert_cursor.executemany(
             insert_cmd,
             batch,
@@ -106,7 +108,7 @@ def crawl_and_insert(
 
 def main():
     with (
-        psycopg.connect("dbname=db_principles_assignment4 user=admin") as con,
+        psycopg.connect(config.PSYCOPG_CONNECTION_INFO) as con,
         con.cursor() as select_cur,
         con.cursor() as insert_cur,
         open("./TMDB_api_token.txt") as api_token_file,
@@ -121,13 +123,13 @@ def main():
         # drop privious table and create new one
         select_cur.execute(
             "SELECT NULL FROM information_schema.tables WHERE table_name = %s;",
-            (TABLE_NAME,),
+            (config.TABLE_NAME,),
         )
         if select_cur.fetchone() is not None:
-            select_cur.execute(f"DROP TABLE {TABLE_NAME};")
+            select_cur.execute(f"DROP TABLE {config.TABLE_NAME};")
             print("DROPED the privious movie summary table")
         select_cur.execute(
-            f"CREATE TABLE {TABLE_NAME}(movieid int PRIMARY KEY, summary varchar);"
+            f"CREATE TABLE {config.TABLE_NAME}(movieid int PRIMARY KEY, summary varchar);"
         )
         print("CREATED a new movie summary table")
 
