@@ -274,29 +274,13 @@ summarize the main observations.
     \label{tab:results}
 \end{table}
 
-% --- Unused query results (Inception, movieid=1037) ---
-% \begin{tabular}{@{}r l r c@{}}
-%     \multicolumn{4}{c}{\textbf{Query: \textit{Inception}}} \\
-%     \textbf{\#} & \textbf{Title} & \textbf{ID} & \textbf{Dist.} \\
-%     1  & Parker                  & 8355 & 0.3344 \\
-%     2  & Working Girl            &  855 & 0.3366 \\
-%     3  & Total Recall            & 5953 & 0.3369 \\
-%     4  & Face                    & 7843 & 0.3437 \\
-%     5  & Face/Off                & 3440 & 0.3437 \\
-%     6  & Max et les Ferrailleurs & 6139 & 0.3515 \\
-%     7  & Sneakers                & 8509 & 0.3538 \\
-%     8  & The Lawnmower Man       & 4129 & 0.3574 \\
-%     9  & Winter's Tale           & 8946 & 0.3619 \\
-%     10 & Now You See Me          & 8300 & 0.3650 \\
-% \end{tabular}
-
 \subsection*{Good Matches}
 
 \begin{table}[H]
     \centering
     \footnotesize
     \setlength{\tabcolsep}{5pt}
-    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{6.8cm} >{\raggedright\arraybackslash}X @{}}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{8cm} >{\raggedright\arraybackslash}X @{}}
         \toprule
         \textbf{Query Movie}   & \textbf{Notable Matches (Rank, Cosine Dist.)}                                                                                                                                        & \textbf{Key Finding}                                                             \\
         \midrule
@@ -319,15 +303,15 @@ summarize the main observations.
     \centering
     \footnotesize
     \setlength{\tabcolsep}{5pt}
-    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.6cm} >{\raggedright\arraybackslash}X @{}}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.4cm} >{\raggedright\arraybackslash}X @{}}
         \toprule
-        \textbf{Issue}                 & \textbf{Observed Example}                                                                                                                                                                                                               & \textbf{Cause \& Potential Fix}                                                                                                                                      \\
+        \textbf{Issue}                      & \textbf{Observed Example}                                                                                                                                                                                                                       & \textbf{Cause \& Potential Fix}                                                                                                                                                                                                 \\
         \midrule
-        \textbf{Surface lexical bias}  & \textit{The Matrix} $\rightarrow$ \textit{The Transformers: The Movie} (\#6, 0.3256)\newline \textit{Titanic} $\rightarrow$ \textit{Cavalcade} (\#2, 0.4066)\newline \textit{Titanic} $\rightarrow$ \textit{Grey Gardens} (\#6, 0.4381) & Short blurbs over-weight distinctive phrases (\textit{``Autobot Matrix''}, \textit{``story of her life''}). Longer synopses reduce keyword bias.                     \\
+        \textbf{Surface lexical bias}       & \textit{The Matrix} $\rightarrow$ \textit{The Transformers: The Movie}\newline (\#6, 0.3256)\newline \textit{Titanic} $\rightarrow$ \textit{Cavalcade} (\#2, 0.4066)\newline \textit{Titanic} $\rightarrow$ \textit{Grey Gardens} (\#6, 0.4381) & The model matches on specific words (e.g., \textit{``Autobot Matrix''}, \textit{``story of her life''}) rather than actual plot similarity. \textbf{Using longer, more detailed summaries} would help.                          \\
         \addlinespace[3pt]
-        \textbf{TMDB crawl mismatches} & \textit{L'Odyss\'ee} (\texttt{6077}) and \textit{2001: A Space Odyssey} (\texttt{233}) share identical summaries (0.3095 for \textit{The Matrix})\newline Only 8,841 of 8,979 rows have distinct summaries                              & \texttt{crawl\_summary\_data.py} picks \texttt{results[0]} (especially without year on Attempt~2). Stricter matching avoids collisions.                              \\
+        \textbf{Tone \& metadata blindness} & \textit{Toy Story} $\rightarrow$ \textit{Ted} (\#4, 0.3565)\newline \textit{Toy Story} $\rightarrow$ \textit{Love Streams} (\#9, 0.3998)\newline \textit{The Godfather} $\rightarrow$ \textit{Suburbicon} (\#10, 0.3990)                        & Only plot text is embedded; genre, tone, and audience are ignored (e.g., R-rated comedy matched with family animation). \textbf{Adding genre or year info} to the input, or \textbf{filtering results by metadata}, would help. \\
         \addlinespace[3pt]
-        \textbf{Empty TMDB overviews}  & 33 matched rows have \texttt{summary = ""}\newline Querying \textit{A leop\'ard} (\texttt{movieid=2305}) returns other empty rows at distance 0.0000                                                                                    & The crawler checks \texttt{target\_movie is not None} without checking \texttt{overview != ""}. Filtering empty overviews before insertion eliminates this artifact. \\
+        \textbf{Too-short summaries}        & \textit{Titanic} $\rightarrow$ \textit{Mother's Day} (\#9, 0.4595, 71 chars)\newline \textit{Toy Story} $\rightarrow$ \textit{Love Streams} (\#9, 0.3998, 74 chars)                                                                             & Some TMDB overviews are only one sentence, too vague to distinguish plots. \textbf{Using multiple sources} (e.g., Wikipedia, IMDb) as fallback \textbf{when a summary is too short} would give better embeddings.               \\
         \bottomrule
     \end{tabularx}
     \caption{
