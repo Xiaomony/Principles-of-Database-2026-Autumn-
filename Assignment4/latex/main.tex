@@ -57,28 +57,48 @@
 \begin{document}
 \maketitle
 
+\section{Summary}
+
+This project implements plot-based movie similarity retrieval using
+\textbf{PostgreSQL} and \textbf{\texttt{pgvector}}:
+\begin{enumerate}
+    \item \textbf{Data collection}: Crawl plot summaries from \textit{TMDB} for
+          all \texttt{9,204} movies in \texttt{filmdb}, storing \texttt{8,979}
+          matched summaries in \mintinline{text}{movie_summary}.
+    \item \textbf{Vector generation}: Use \textbf{\texttt{\embeddingModel}} to
+          encode summaries into \textbf{\texttt{1024}-dimensional} normalized
+          embeddings with a plot-retrieval prompt, stored in a
+          \mintinline{sql}{vector(1024)} column.
+    \item \textbf{Similarity search \& evaluation}: Query the top-10 closest
+          other movies ordered by \textbf{cosine distance}
+          (\mintinline{sql}{<=>}), and analyze strong semantic matches alongside
+          unexpected results and their causes.
+\end{enumerate}
+\textbf{GitHub repository}:
+{\scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/tree/main/Assignment4}}
+
 \section{Environment and Tools}
 
 \begin{table}[h]
     \centering
     \begin{tabular}{@{}ll@{}}
         \toprule
-        CPU                                         & Intel Core Ultra 9 275HX (24 cores)                  \\
-        Memory                                      & 30 GiB                                               \\
-        Storage device                              & 953.9 GB NVMe SSD                                    \\
-        Experiment filesystem                       & Btrfs, 226 GB partition                              \\
-        Host OS                                     & Arch Linux (rolling)                                 \\
-        \textbf{Kernel}                             & \large\textbf{Linux 7.3.5-arch1-1, x86\_64}          \\
-        PostgreSQL client                           & \texttt{psql (PostgreSQL) 18.7}                      \\
-        \textbf{PostgreSQL server binary}           & {\large\textbf{\texttt{postgres (PostgreSQL) 18.7}}} \\
+        CPU                                         & Intel Core Ultra 9 275HX (24 cores)            \\
+        Memory                                      & 30 GiB                                         \\
+        Storage device                              & 953.9 GB NVMe SSD                              \\
+        Experiment filesystem                       & Btrfs, 226 GB partition                        \\
+        Host OS                                     & Arch Linux (rolling)                           \\
+        \textbf{Kernel}                             & \textbf{Linux 7.3.5-arch1-1, x86\_64}          \\
+        PostgreSQL client                           & \texttt{psql (PostgreSQL) 18.7}                \\
+        \textbf{PostgreSQL server binary}           & {\textbf{\texttt{postgres (PostgreSQL) 18.7}}} \\
         \midrule
-        \textbf{Python}                             & \large\textbf{\texttt{Python 3.14.10}}               \\
-        \textbf{Python PostgreSQL database adapter} & \large\textbf{\texttt{psycopg 3.3.9}}                \\
-        \textbf{Python http client}                 & \large\textbf{\texttt{httpx 0.28.1}}                 \\
-        \textbf{Python pgvector support}            & \large\textbf{\texttt{pgvector 0.5.1}}               \\
-        \textbf{Python embedding tool}              & \large\textbf{\texttt{sentence-transformers 6.3.0}}  \\
+        \textbf{Python}                             & \textbf{\texttt{Python 3.14.10}}               \\
+        \textbf{Python PostgreSQL database adapter} & \textbf{\texttt{psycopg 3.3.9}}                \\
+        \textbf{Python http client}                 & \textbf{\texttt{httpx 0.28.1}}                 \\
+        \textbf{Python pgvector support}            & \textbf{\texttt{pgvector 0.5.1}}               \\
+        \textbf{Python embedding tool}              & \textbf{\texttt{sentence-transformers 6.3.0}}  \\
         \midrule
-        \textbf{Embedding model}                    & \large\textbf{\texttt{\embeddingModel}}              \\
+        \textbf{Embedding model}                    & \textbf{\texttt{\embeddingModel}}              \\
         \bottomrule
     \end{tabular}
 \end{table}
@@ -87,7 +107,7 @@
 
 \begin{itemize}
     \item Install \textbf{\texttt{Python}}, \textbf{\texttt{PostgreSQL}} and
-          \textbf{\texttt{pgvector}} with package manager
+          \textbf{\texttt{pgvector}} with a package manager.
     \item Enable \textbf{\texttt{pgvector}} in the database:
           \begin{minted}{sql}
             CREATE EXTENSION IF NOT EXISTS vector;
@@ -100,35 +120,34 @@
 
 \section{Collecting Summary Data}
 
-We obtain movie summaries from the website \textbf{\textit{The Movie
+I obtain movie summaries from the website \textbf{\textit{The Movie
 Database(TMDB)}}\footnote{The Movie Database\\
 \scriptsize\url{https://www.themoviedb.org/}}:
 
 \begin{enumerate}
-    \item According to the \textbf{\textit{TMDB delevoper
+    \item According to the \textbf{\textit{TMDB developer
           document}}\footnote{TMDB developer document\\
           \scriptsize\url{https://developer.themoviedb.org/docs/authentication-application}},
           register an account and request an API key.
-    \item Use python to query data from database. And for each movie, we search
-          for its summary in \textit{TMDB} database, using relative
-          api\footnote{TMDB movie searching api\\
+    \item Use python to query data from the database. And for each movie, search
+          for its summary in the \textit{TMDB} database, using the corresponding
+          API\footnote{TMDB movie searching api\\
           \scriptsize\url{https://developer.themoviedb.org/reference/search-movie}}.
           \begin{itemize}
               \item Use \textbf{\texttt{psycopg}} to query from
                     \mintinline{text}{movies} table.
-              \item Send query request to \textit{TMDB}, mathcing movies with
-                    their \textbf{title, region, and released year}.
+              \item Send query request to \textit{TMDB}, matching movies with
+                    their \textbf{title, region, and release year}.
               \item Some movies may not be found. That's because the released
-                    year may be incorrect in the \mintinline{text}{filedb}. If
+                    year may be incorrect in the \mintinline{text}{filmdb}. If
                     so, ignore the released year condition and send the request
                     again.
-              \item If the movie still can't be found, which is mainly caused by
-                    a incorrect title, we \textbf{store them in a local
-                    \texttt{csv} file}.
-              \item Then use \textbf{AI} to generate a python function that
-                    returns the corrcect name of these movies. Repeat the
-                    process above again, but call this function to get the
-                    correct film name for the 3rd attempt when the first 2 fail.
+              \item \textbf{Store remaining unmatched movies} (mostly due to
+                    incorrect titles) in a \textbf{\texttt{csv} file}.
+              \item Ask \textbf{AI} to generate a python function that returns
+                    the correct name of them. Repeat the process above again,
+                    but call this function to get the correct film name for the
+                    3rd attempt when the first 2 fail.
           \end{itemize}
     \item As a result, \textbf{\texttt{8979}} movies are found and
           \textbf{\texttt{225}} aren't.
@@ -136,21 +155,186 @@ Database(TMDB)}}\footnote{The Movie Database\\
               \centering
               \includegraphics[width=0.8\textwidth]{./res/movie_summaries.png}
           \end{figure}
-    \item For more about the python implementation of this process,
-          \textbf{\textit{source code is avaliable on
-          Github}}\footnote{\mintinline{text}{crawl_summary_data.py} on Github\\
+    \item The Python implementation of this process is \textbf{\textit{available
+          on Github}}\footnote{\mintinline{text}{crawl_summary_data.py} on
+          Github\\
           \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Assignment4/crawl_summary_data.py}}.
 \end{enumerate}
 
-\newpage
-
-\section{Generate embeddings}
+\section{Generate Embeddings}
 
 \begin{enumerate}
-    \item After multiple attempts, I choosed \textbf{\texttt{\embeddingModel}}
-          as the embedding model for the following advantages:
-    \item
+    \item After multiple attempts, I chose \textbf{\texttt{\embeddingModel}} as
+          the embedding model for the following advantages:
+          \begin{itemize}
+              \item Supports \textbf{{task-specific instructions}} for plot
+                    similarity retrieval.
+              \item Captures semantic similarities beyond shared keywords.
+              \item \textbf{{\texttt{1024}-dimensional}} embeddings provide
+                    sufficient representation capacity.
+              \item Relatively \textbf{lightweight} model with 0.6B parameters.
+          \end{itemize}
+    \item Encode all \texttt{8979} summaries via
+          \textbf{\texttt{sentence-transformers}} with the following retrieval
+          prompt:
+          \begin{quote}
+              \small\itshape
+              ``Given a movie plot summary, retrieve other movie plot summaries
+              that are similar in overall storyline, character relationships,
+              central conflicts, and themes.''
+          \end{quote}
+    \item Add an \mintinline{sql}{embedding vector(1024)} column to
+          \mintinline{text}{movie_summary} and store all \textbf{normalized}
+          vectors with \textbf{\texttt{pgvector}}.
+          \begin{figure}[htbp]
+              \centering
+              \includegraphics[width=0.8\textwidth]{./res/summary_embeddings.png}
+          \end{figure}
+    \item The Python implementation of this process is also
+          \textbf{\textit{available on
+          Github}}\footnote{\mintinline{text}{generate_embedding.py} on Github\\
+          \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Assignment4/generate_embedding.py}}.
 \end{enumerate}
+
+\section{Similarity Search}
+
+\begin{itemize}
+    \item Given a target \mintinline{text}{movieid}, the application queries
+          PostgreSQL using \textbf{\texttt{pgvector}}'s cosine distance operator
+          (\mintinline{sql}{<=>}), and returns the \textbf{10 closest} movies
+          ordered by ascending cosine distance.
+    \item A python search script is \textbf{\textit{available on
+          Github}}\footnote{\mintinline{text}{search_similiar_movies.py} on
+          Github\\
+          \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Assignment4/search_similiar_movies.py}}.
+\end{itemize}
+\begin{minted}[escapeinside=||]{sql}
+WITH params AS (SELECT |\textcolor{red}{replace\_this\_with\_targeted\_movie\_id}| AS target_movie_id)
+SELECT
+    m.movieid, m.title, s.summary,
+    s.embedding <=> (SELECT embedding FROM movie_summary WHERE movieid = p.target_movie_id)
+    AS cosine_distance
+FROM
+    movies AS m
+    INNER JOIN movie_summary AS s ON m.movieid = s.movieid
+    INNER JOIN params AS p ON true
+WHERE
+    m.movieid <> p.target_movie_id
+ORDER BY cosine_distance
+LIMIT 10;
+\end{minted}
+
+\section{Results and Discussion}
+
+I tested representative movies across different genres: \textbf{\textit{The
+Godfather}}, \textbf{\textit{Toy Story}}, \textbf{\textit{Titanic}}, and
+\textbf{\textit{The Matrix}}. Table~\ref{tab:results} lists the top-10 matches
+for each query, while Tables~\ref{tab:good_matches} and~\ref{tab:unexpected}
+summarize the main observations.
+
+\begin{table}[htbp]
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular}{@{}r l r c | r l r c@{}}
+        \toprule
+                         \multicolumn{4}{c|}{\textbf{Query: \textit{The Godfather}}}                  &            \multicolumn{4}{c}{\textbf{Query: \textit{Toy Story}}}            \\
+        \textbf{\#} & \textbf{Title}                                   & \textbf{ID} & \textbf{Dist.} & \textbf{\#} & \textbf{Title}                  & \textbf{ID} & \textbf{Dist.} \\
+        \midrule
+                  1 & The Godfather Part II                            &         313 &     0.1861     &           1 & Toy Story 2                     &        1211 &     0.2247     \\
+                  2 & The Godfather Part III                           &        1650 &     0.3097     &           2 & Toy Story 3                     &        1018 &     0.2628     \\
+                  3 & Blood Ties                                       &        1943 &     0.3659     &           3 & Hey There, It's Yogi Bear!      &        7959 &     0.3442     \\
+                  4 & Scarface                                         &        1586 &     0.3730     &           4 & Ted                             &        8590 &     0.3565     \\
+                  5 & Road to Perdition                                &        8429 &     0.3773     &           5 & Ramudu Bheemudu                 &        4470 &     0.3718     \\
+                  6 & Underworld U.S.A.                                &        8894 &     0.3844     &           6 & Stuart Little                   &        1210 &     0.3769     \\
+                  7 & Gangs of New York                                &         500 &     0.3900     &           7 & The Yearling                    &        5603 &     0.3833     \\
+                  8 & We Own the Night                                 &        6612 &     0.3935     &           8 & A Goofy Movie                   &        7529 &     0.3925     \\
+                  9 & La meglio giovent\`u                             &        6805 &     0.3943     &           9 & Love Streams                    &        4149 &     0.3998     \\
+                 10 & Suburbicon                                       &        7329 &     0.3990     &          10 & The Rugrats Movie               &        8796 &     0.4005     \\
+        \midrule
+                            \multicolumn{4}{c|}{\textbf{Query: \textit{Titanic}}}                     &           \multicolumn{4}{c}{\textbf{Query: \textit{The Matrix}}}            \\
+        \textbf{\#} & \textbf{Title}                                   & \textbf{ID} & \textbf{Dist.} & \textbf{\#} & \textbf{Title}                  & \textbf{ID} & \textbf{Dist.} \\
+        \midrule
+                  1 & A Countess from Hong Kong                        &        2233 &     0.4062     &           1 & Transcendence                   &        8879 &     0.3039     \\
+                  2 & Cavalcade                                        &         275 &     0.4066     &           2 & L'Odyss\'ee                     &        6077 &     0.3095     \\
+                  3 & Titanic                                          &        5765 &     0.4194     &           3 & 2001: A Space Odyssey           &         233 &     0.3095     \\
+                  4 & Meitantei Konan: Suihei Senj\=o no Sutoratej\=\i &        7767 &     0.4311     &           4 & Moscow 2017                     &        1962 &     0.3152     \\
+                  5 & Death on the Nile                                &        3930 &     0.4315     &           5 & The Terminator                  &        2643 &     0.3238     \\
+                  6 & Grey Gardens                                     &        4049 &     0.4381     &           6 & The Transformers: The Movie     &        4310 &     0.3256     \\
+                  7 & Piccadilly Incident                              &        4202 &     0.4426     &           7 & Transformers: Age of Extinction &         960 &     0.3315     \\
+                  8 & A Night to Remember                              &         657 &     0.4452     &           8 & The Girl in the Spider's Web    &        8993 &     0.3460     \\
+                  9 & Mother's Day                                     &        8035 &     0.4595     &           9 & WarGames                        &        2784 &     0.3490     \\
+                 10 & The Descendants                                  &        6016 &     0.4606     &          10 & Stealth                         &        8544 &     0.3531     \\
+        \bottomrule
+    \end{tabular}
+    \caption{
+        Top-10 closest movies by cosine distance for \textit{The Godfather},
+        \textit{Toy Story}, \textit{Titanic}, and \textit{The Matrix}.
+    }
+    \label{tab:results}
+\end{table}
+
+% --- Unused query results (Inception, movieid=1037) ---
+% \begin{tabular}{@{}r l r c@{}}
+%     \multicolumn{4}{c}{\textbf{Query: \textit{Inception}}} \\
+%     \textbf{\#} & \textbf{Title} & \textbf{ID} & \textbf{Dist.} \\
+%     1  & Parker                  & 8355 & 0.3344 \\
+%     2  & Working Girl            &  855 & 0.3366 \\
+%     3  & Total Recall            & 5953 & 0.3369 \\
+%     4  & Face                    & 7843 & 0.3437 \\
+%     5  & Face/Off                & 3440 & 0.3437 \\
+%     6  & Max et les Ferrailleurs & 6139 & 0.3515 \\
+%     7  & Sneakers                & 8509 & 0.3538 \\
+%     8  & The Lawnmower Man       & 4129 & 0.3574 \\
+%     9  & Winter's Tale           & 8946 & 0.3619 \\
+%     10 & Now You See Me          & 8300 & 0.3650 \\
+% \end{tabular}
+
+\subsection*{Good Matches}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{6.8cm} >{\raggedright\arraybackslash}X @{}}
+        \toprule
+        \textbf{Query Movie}   & \textbf{Notable Matches (Rank, Cosine Dist.)}                                                                                                                                        & \textbf{Key Finding}                                                             \\
+        \midrule
+        \textit{The Godfather} & \textit{The Godfather Part II} (\#1, 0.1861)\newline \textit{The Godfather Part III} (\#2, 0.3097)\newline \textit{Blood Ties} (\#3, 0.3659)\newline \textit{Scarface} (\#4, 0.3730) & Captures franchise continuity and organized-crime / family-loyalty themes.       \\
+        \addlinespace[3pt]
+        \textit{Toy Story}     & \textit{Toy Story 2} (\#1, 0.2247)\newline \textit{Toy Story 3} (\#2, 0.2628)\newline \textit{Stuart Little} (\#6, 0.3769)\newline \textit{The Rugrats Movie} (\#10, 0.4005)         & Matches the central conflict (jealousy over a newcomer) beyond ``toy'' keywords. \\
+        \addlinespace[3pt]
+        \textit{Titanic}       & 1953's \textit{Titanic} (\#3, 0.4194)\newline \textit{Meitantei Konan: Suihei Senj\=o no Sutoratej\=\i} (\#4, 0.4311)\newline \textit{A Night to Remember} (\#8, 0.4452)             & Retrieves ship-and-iceberg disaster plots without relying on title overlap.      \\
+        \addlinespace[3pt]
+        \textit{The Matrix}    & \textit{Transcendence} (\#1, 0.3039)\newline \textit{The Terminator} (\#5, 0.3238)\newline \textit{WarGames} (\#9, 0.3490)                                                           & Groups AI control, technological singularity, and hacker-vs-system stories.      \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Representative good matches and semantic behaviors across queries.}
+    \label{tab:good_matches}
+\end{table}
+
+\subsection*{Unexpected Results and Possible Causes}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.6cm} >{\raggedright\arraybackslash}X @{}}
+        \toprule
+        \textbf{Issue}                 & \textbf{Observed Example}                                                                                                                                                                                                               & \textbf{Cause \& Potential Fix}                                                                                                                                      \\
+        \midrule
+        \textbf{Surface lexical bias}  & \textit{The Matrix} $\rightarrow$ \textit{The Transformers: The Movie} (\#6, 0.3256)\newline \textit{Titanic} $\rightarrow$ \textit{Cavalcade} (\#2, 0.4066)\newline \textit{Titanic} $\rightarrow$ \textit{Grey Gardens} (\#6, 0.4381) & Short blurbs over-weight distinctive phrases (\textit{``Autobot Matrix''}, \textit{``story of her life''}). Longer synopses reduce keyword bias.                     \\
+        \addlinespace[3pt]
+        \textbf{TMDB crawl mismatches} & \textit{L'Odyss\'ee} (\texttt{6077}) and \textit{2001: A Space Odyssey} (\texttt{233}) share identical summaries (0.3095 for \textit{The Matrix})\newline Only 8,841 of 8,979 rows have distinct summaries                              & \texttt{crawl\_summary\_data.py} picks \texttt{results[0]} (especially without year on Attempt~2). Stricter matching avoids collisions.                              \\
+        \addlinespace[3pt]
+        \textbf{Empty TMDB overviews}  & 33 matched rows have \texttt{summary = ""}\newline Querying \textit{A leop\'ard} (\texttt{movieid=2305}) returns other empty rows at distance 0.0000                                                                                    & The crawler checks \texttt{target\_movie is not None} without checking \texttt{overview != ""}. Filtering empty overviews before insertion eliminates this artifact. \\
+        \bottomrule
+    \end{tabularx}
+    \caption{
+        Unexpected retrieval results, root causes, and potential improvements.
+    }
+    \label{tab:unexpected}
+\end{table}
 
 \printendnotes
 \end{document}

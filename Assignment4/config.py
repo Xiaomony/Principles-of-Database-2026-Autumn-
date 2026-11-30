@@ -7,3 +7,5 @@ EMBEDDING_INSTRUCTION = (
     "character relationships, central conflicts, and themes."
 )
 EMBEDDING_BATCH_SIZE = 64
+
+API_KEY_FILE_PATH = "./TMDB_api_token.txt"

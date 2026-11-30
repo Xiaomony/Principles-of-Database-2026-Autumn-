@@ -17,16 +17,13 @@ WHERE
 SIMILIAR_MOVIES_QUERY_COMMAND = """
 WITH params AS (SELECT %s AS target_movie_id)
 SELECT
-    m.movieid,
-    m.title,
-    s.summary,
+    m.movieid, m.title, s.summary,
     s.embedding <=> (SELECT embedding FROM movie_summary WHERE movieid = p.target_movie_id)
     AS cosine_distance
 FROM
-    movies AS m INNER JOIN movie_summary AS s ON m.movieid = s.movieid
-    INNER JOIN
-        params AS p
-    ON true
+    movies AS m
+    INNER JOIN movie_summary AS s ON m.movieid = s.movieid
+    INNER JOIN params AS p ON true
 WHERE
     m.movieid <> p.target_movie_id
 ORDER BY cosine_distance

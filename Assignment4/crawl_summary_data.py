@@ -1,4 +1,5 @@
 import csv
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import config
@@ -16,6 +17,9 @@ def http_get(client: httpx.Client, title: str, region: str, year: int | None):
         URL,
         params={"query": title, "year": year, "region": region},
     )
+    if resp.status_code == 401:
+        print(f"Please put correct TMDB API key in '{config.API_KEY_FILE_PATH}'")
+        sys.exit(-1)
     resp.raise_for_status()
     return resp.json()["results"]
 
@@ -111,7 +115,7 @@ def main():
         psycopg.connect(config.PSYCOPG_CONNECTION_INFO) as con,
         con.cursor() as select_cur,
         con.cursor() as insert_cur,
-        open("./TMDB_api_token.txt") as api_token_file,
+        open(config.API_KEY_FILE_PATH) as api_token_file,
     ):
         # read API token from file
         TMDB_TOKEN = api_token_file.read().strip()
