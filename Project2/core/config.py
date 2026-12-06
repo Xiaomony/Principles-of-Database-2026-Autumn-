@@ -31,7 +31,6 @@ PSYCOPG_CONNECTION_INFO = "dbname=db_principles_project2 user=admin"
 SCHEMA_NAME = "public"
 DATABASE_INIT = sql.SQL("""
 CREATE SCHEMA public;
-
 CREATE EXTENSION vector;
 
 CREATE TABLE movies (
@@ -40,9 +39,10 @@ CREATE TABLE movies (
     release_year int,
     summary varchar,
     country_code char(2),
-    source varchar,
-    external_id varchar,
-    embedding vector({})
+    source varchar NOT NULL,
+    external_id varchar NOT NULL,
+    embedding vector(1024),
+    UNIQUE (source, external_id)
 );
 
 CREATE TABLE genres (
@@ -51,21 +51,24 @@ CREATE TABLE genres (
 );
 
 CREATE TABLE movie_genres (
-    movie_id int NOT NULL,
-    genre_id int NOT NULL
+    movie_id int,
+    genre_id int,
+    PRIMARY KEY (movie_id, genre_id)
 );
 
 CREATE TABLE people (
     person_id int PRIMARY KEY,
     name varchar NOT NULL,
     born int,
-    died int
+    died int,
+    CHECK (born IS NULL OR died IS NULL OR died >= born)
 );
 
 CREATE TABLE credits (
-    movie_id int NOT NULL,
-    person_id int NOT NULL,
-    role char(1)
+    movie_id int,
+    person_id int,
+    role char(1) CHECK (role IN ('A', 'D')),
+    PRIMARY KEY (movie_id, person_id, role)
 );
 
 CREATE TABLE countries (

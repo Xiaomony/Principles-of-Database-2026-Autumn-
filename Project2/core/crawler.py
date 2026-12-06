@@ -2,15 +2,16 @@ import asyncio
 import math
 from typing import Any
 
-import config
 import httpx
-from api import (
+from tqdm import tqdm
+
+from core import config
+from core.api import (
     fetch_discover_page,
     fetch_genres,
     fetch_movie_details,
     fetch_person_details,
 )
-from tqdm import tqdm
 
 
 def get_year(date: str | None) -> int | None:

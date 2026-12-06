@@ -1,16 +1,16 @@
 import argparse
 import asyncio
 
-import config
 import httpx
 import psycopg
-from crawler import crawl
-from database import (
+from core import config
+from core.crawler import crawl
+from core.database import (
     get_existing_ids,
     initialize_database,
     save_to_database,
 )
-from embeddings import (
+from core.embeddings import (
     generate_embeddings,
     load_embedding_model,
 )

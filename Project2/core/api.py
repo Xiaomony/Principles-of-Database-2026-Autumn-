@@ -1,8 +1,9 @@
 import asyncio
 from typing import Any, Literal, overload
 
-import config
 import httpx
+
+from core import config
 
 
 @overload

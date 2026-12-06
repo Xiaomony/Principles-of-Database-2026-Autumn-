@@ -1,11 +1,12 @@
 from collections.abc import Sequence
 from typing import Any, LiteralString
 
-import config
 import psycopg
-from embeddings import vector_to_string
 from psycopg import sql
 from sentence_transformers import SentenceTransformer
+
+from core import config
+from core.embeddings import vector_to_string
 
 
 def initialize_database(
