@@ -1,0 +1,668 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.15cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{bold-extra}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\definecolor{darkblue}{HTML}{6394BD}
+\usepackage{xurl}
+\usepackage[colorlinks=true,urlcolor=darkblue,linkcolor=darkblue]{hyperref}
+\usepackage{minted}
+\usepackage{titling}
+\usepackage{amsmath}
+\usepackage{enotez}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,calc}
+
+\setlist{noitemsep,topsep=1pt,partopsep=0pt,parsep=0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.2em}
+\renewcommand{\arraystretch}{1.05}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\parskip}{0.15em}
+
+% endnote
+\let\footnote=\endnote
+
+% minted settings
+\usemintedstyle{solarized-light}
+\setminted{
+    fontsize=\footnotesize, linenos, numbersep=6pt, frame=single,
+    framerule=0.5pt, framesep=2mm, rulecolor=\color{black}, breaklines,
+    tabsize=4, autogobble
+}
+\renewcommand{\theFancyVerbLine}{ \sffamily\scriptsize\arabic{FancyVerbLine} }
+\definecolor{inlinebg}{RGB}{230,230,230}
+\setmintedinline{ bgcolor=inlinebg, fontsize=\normalsize }
+
+% title
+\title{Project 2: Movie Recommendations and Queries}
+\author{\textit{Yongheng Xiao} \quad \textit{12513002}}
+\date{}
+\predate{}
+\postdate{}
+\setlength{\droptitle}{-8em}
+
+\newcommand{\embeddingModel}{Qwen/Qwen3-Embedding-0.6B}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+This project builds a movie database, similarity search, and personalized
+recommendation system on \textbf{PostgreSQL} with \textbf{\texttt{pgvector}}:
+\begin{enumerate}
+    \item \textbf{Database enhancement}: Expand the FilmDB design with genres,
+          plot summaries, external sources, and user feedback, collecting
+          \texttt{10,879} movies (including \texttt{1,149} Chinese movies) from
+          \textit{TMDB}\footnote{The Movie Database:\\
+          \scriptsize\url{https://www.themoviedb.org/}}.
+    \item \textbf{Similarity search}: Encode combined genre and plot text into
+          \textbf{\texttt{1024}-dimensional} normalized vectors with
+          \textbf{\texttt{\embeddingModel}} and rank movies by cosine
+          similarity.
+    \item \textbf{Personalized recommendation}: Score unrated candidates in SQL
+          using a linear combination of average similarity to liked and disliked
+          movies, returning \texttt{10} distinct recommendations per user.
+\end{enumerate}
+
+\textbf{External dependencies and AI use}:
+\begin{itemize}
+    \item \textbf{Software}: See the \textit{Environment and Tools} section
+          below~\ref{sec:environment-and-tools}
+    \item \textbf{External data/model}:
+          \begin{enumerate}
+              \item Movie and person data from the TMDB API
+              \item embeddings from \texttt{\embeddingModel}.
+          \end{enumerate}
+    \item \textbf{AI assistance}:
+
+          AI tools helped draft feedback seed data, and edit this report.
+          Collected data, SQL, and recommendations were checked against the
+          project database.
+\end{itemize}
+
+\section{Environment and Tools}
+\label{sec:environment-and-tools}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}ll@{}}
+        \toprule
+        CPU                                         & Intel Core Ultra 9 275HX (24 cores)            \\
+        Memory                                      & 30 GiB                                         \\
+        Storage device                              & 953.9 GB NVMe SSD                              \\
+        Experiment filesystem                       & Btrfs, 226 GB partition                        \\
+        Host OS                                     & Arch Linux (rolling)                           \\
+        \textbf{Kernel}                             & \textbf{Linux 7.3.5-arch1-1, x86\_64}          \\
+        PostgreSQL client                           & \texttt{psql (PostgreSQL) 18.7}                \\
+        \textbf{PostgreSQL server binary}           & {\textbf{\texttt{postgres (PostgreSQL) 18.7}}} \\
+        \midrule
+        \textbf{Python}                             & \textbf{\texttt{Python 3.14.10}}               \\
+        \textbf{Python PostgreSQL database adapter} & \textbf{\texttt{psycopg 3.3.9}}                \\
+        \textbf{Python http client}                 & \textbf{\texttt{httpx 0.28.1}}                 \\
+        \textbf{Python pgvector support}            & \textbf{\texttt{pgvector 0.5.1}}               \\
+        \textbf{Python embedding tool}              & \textbf{\texttt{sentence-transformers 6.3.0}}  \\
+        \midrule
+        \textbf{Embedding model}                    & \textbf{\texttt{\embeddingModel}}              \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Setup}
+
+\begin{itemize}
+    \item Install \textbf{\texttt{Python}}, \textbf{\texttt{PostgreSQL}} and
+          \textbf{\texttt{pgvector}} with a package manager.
+    \item Install the following Python dependencies:
+          \begin{minted}{shell}
+            pip install httpx "psycopg[binary]" sentence-transformers pgvector
+          \end{minted}
+    \item Create the project database called
+          \mintinline{text}{db_principles_project2}. If you prefer another
+          database name, please change
+          \mintinline{text}{PSYCOPG_CONNECTION_INFO} configuration in
+          \mintinline{text}{core/config.py}.
+    \item Enable \textbf{\texttt{pgvector}} in the database:
+          \begin{minted}{sql}
+            CREATE EXTENSION IF NOT EXISTS vector;
+          \end{minted}
+    \item Register an \textit{TMDB} account and apply for an API key. Place the
+          API token in \mintinline{text}{TMDB_api_token.txt}
+\end{itemize}
+
+\newpage
+
+\section{Database Design and Enhancement}
+
+\subsection{Changes from FilmDB}
+
+\textbf{\textit{\texttt{sql/db\_design.sql} \footnote{
+\mintinline{text}{db_design.sql} on Github\\
+\scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/sql/db_design.sql}}
+demonstrates the database design.}}
+
+\begin{itemize}
+    \item \textbf{\texttt{genres} \& \texttt{movie\_genres}}: Added to store
+          genres and the \textbf{many-to-many} movie-genre links.
+    \item \textbf{\texttt{users} \& \texttt{user\_feedback}}: Added to store
+          users and their \texttt{liked} (\texttt{TRUE}/\texttt{FALSE})
+          feedbacks.
+    % replacing FilmDB's unused forum and auxiliary tables (\texttt{forum\_*}, \texttt{films\_francais}, \texttt{alt\_titles}, \texttt{merge\_people}, and \texttt{movie\_title\_ft\_index2}).
+    \item \textbf{\texttt{movies}}: Added \texttt{summary}, \texttt{source}
+          (\texttt{'TMDB'}), \texttt{external\_id}, and
+          \texttt{embedding vector(1024)}
+    \item \textbf{\texttt{people} \& \texttt{credits}}: Made \texttt{born}
+          \textbf{nullable} since some TMDB profiles lack birth years.
+    \item \textbf{\texttt{countries}}: Kept the original 185 country-continent
+          rows \textbf{unchanged}.
+\end{itemize}
+
+\begin{center}
+    \fbox{\parbox{0.92\textwidth}{
+            \textbf{Foreign key} constraints are \textbf{intentionally omitted}
+            to simplify data loading and avoid inter-table dependency issues.
+            \textit{\textbf{Referential integrity is instead enforced at the
+            application level.}}
+        }}
+\end{center}
+
+\subsection{ER Diagram}
+
+\begin{figure}[H]
+    \centering
+    \resizebox{\textwidth}{!}{%
+        \begin{tikzpicture}[
+                tbl/.style={
+                    draw, rounded corners=2pt, inner sep=6pt, font=\scriptsize,
+                    align=left
+                },
+                card/.style={ font=\scriptsize, fill=white, inner sep=2pt }
+            ]
+
+            % ==========================================
+            % Tables
+            % ==========================================
+
+            % Movies
+            \node[tbl, minimum width=3cm] (movies) at (0,0)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{movies}} \\
+                        \hline
+                        \texttt{movie\_id (PK)}             \\
+                        \texttt{title}                      \\
+                        \texttt{release\_year}              \\
+                        \texttt{summary}                    \\
+                        \texttt{country\_code}              \\
+                        \texttt{source}                     \\
+                        \texttt{external\_id}               \\
+                        \texttt{embedding}
+                    \end{tabular}
+                };
+
+            % Countries
+            \node[tbl, minimum width=3cm] (countries) at (0,3.5)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{countries}} \\
+                        \hline
+                        \texttt{country\_code (PK)}            \\
+                        \texttt{country\_name}                 \\
+                        \texttt{continent}
+                    \end{tabular}
+                };
+
+            % Movie_Genres
+            \node[tbl, minimum width=3cm] (movie_genres) at (-5,0)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{movie\_genres}} \\
+                        \hline
+                        \texttt{movie\_id (PK*)}                   \\
+                        \texttt{genre\_id (PK*)}
+                    \end{tabular}
+                };
+
+            % Genres
+            \node[tbl, minimum width=3cm] (genres) at (-5,-3.5)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{genres}} \\
+                        \hline
+                        \texttt{genre\_id (PK)}             \\
+                        \texttt{genre\_name}
+                    \end{tabular}
+                };
+
+            % Credits
+            \node[tbl, minimum width=3cm] (credits) at (5,0)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{credits}} \\
+                        \hline
+                        \texttt{movie\_id (PK*)}             \\
+                        \texttt{person\_id (PK*)}            \\
+                        \texttt{role (PK*)}
+                    \end{tabular}
+                };
+
+            % People
+            \node[tbl, minimum width=3cm] (people) at (5,3.4)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{people}} \\
+                        \hline
+                        \texttt{person\_id (PK)}            \\
+                        \texttt{name}                       \\
+                        \texttt{born}                       \\
+                        \texttt{died}
+                    \end{tabular}
+                };
+
+            % User_Feedback
+            \node[tbl, minimum width=3cm] (user_feedback) at (0,-3.5)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{user\_feedback}} \\
+                        \hline
+                        \texttt{user\_id (PK*)}                     \\
+                        \texttt{movie\_id (PK*)}                    \\
+                        \texttt{liked}
+                    \end{tabular}
+                };
+
+            % Users
+            \node[tbl, minimum width=3cm] (users) at (5,-3.5)
+                {
+                    \begin{tabular}{@{}l@{}}
+                        \normalsize\textbf{\textit{users}} \\
+                        \hline
+                        \texttt{user\_id (PK)}             \\
+                        \texttt{user\_name}
+                    \end{tabular}
+                };
+
+            % ==========================================
+            % Relationships
+            % Dashed lines represent logical relationships.
+            % ==========================================
+
+            % Countries 1 : N Movies
+            \draw[dashed] (countries.south) -- node[card, right, pos=0.2] {1}
+                node[card, right, pos=0.8] {N} (movies.north);
+
+            % Genres 1 : N Movie_Genres
+            \draw[dashed] (movie_genres.south) -- node[card, left, pos=0.2] {N}
+                node[card, left, pos=0.8] {1} (genres.north);
+
+            % Movie_Genres N : 1 Movies
+            \draw[dashed] (movie_genres.east) -- node[card, above, pos=0.2] {N}
+                node[card, above, pos=0.8] {1} (movies.west);
+
+            % Movies 1 : N Credits
+            \draw[dashed] (movies.east) -- node[card, above, pos=0.2] {1}
+                node[card, above, pos=0.8] {N} (credits.west);
+
+            % Credits N : 1 People
+            \draw[dashed] (credits.north) -- node[card, right, pos=0.2] {N}
+                node[card, right, pos=0.8] {1} (people.south);
+
+            % Movies 1 : N User_Feedback
+            \draw[dashed] (movies.south) -- node[card, right, pos=0.2] {1}
+                node[card, right, pos=0.8] {N} (user_feedback.north);
+
+            % User_Feedback N : 1 Users
+            \draw[dashed] (user_feedback.east) -- node[card, above, pos=0.2] {N}
+                node[card, above, pos=0.8] {1} (users.west);
+
+        \end{tikzpicture}%
+    }
+\end{figure}
+
+\subsection{Keys and Functional Dependencies}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}X @{}}
+        \toprule \textbf{Table} & \textbf{Primary Key} & \textbf{Candidate Keys}
+        & \textbf{Main Functional Dependencies} \\
+        \midrule
+
+        \texttt{movies} & \texttt{movie\_id} & \texttt{movie\_id} &
+        \texttt{movie\_id} $\rightarrow$ all other attributes \\
+
+        \texttt{genres} & \texttt{genre\_id} & \texttt{genre\_id} &
+        \texttt{genre\_id} $\rightarrow$ \texttt{genre\_name} \\
+
+        \texttt{people} & \texttt{person\_id} & \texttt{person\_id} &
+        \texttt{person\_id} $\rightarrow$ \texttt{name, born, died} \\
+
+        \texttt{countries} & \texttt{country\_code} & \texttt{country\_code} &
+        \texttt{country\_code} $\rightarrow$ \texttt{country\_name, continent}
+        \\
+
+        \texttt{users} & \texttt{user\_id} & \texttt{user\_id} &
+        \texttt{user\_id} $\rightarrow$ \texttt{user\_name} \\
+
+        \texttt{user\_feedback} & (\texttt{user\_id}, \texttt{movie\_id}) &
+        (\texttt{user\_id}, \texttt{movie\_id}) & (\texttt{user\_id},
+        \texttt{movie\_id}) $\rightarrow$ \texttt{liked} \\
+
+        \texttt{movie\_genres} & (\texttt{movie\_id}, \texttt{genre\_id}) &
+        (\texttt{movie\_id}, \texttt{genre\_id}) & The composite key determines
+        all columns \\
+
+        \texttt{credits} & (\texttt{movie\_id}, \texttt{person\_id},
+        \texttt{role}) & (\texttt{movie\_id}, \texttt{person\_id},
+        \texttt{role}) & The composite key determines all columns \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+In particular, \texttt{user\_feedback} uses a composite primary key consisting
+of \texttt{user\_id} and \texttt{movie\_id}, ensuring that \textbf{each user can
+provide at most one feedback record for each movie}.
+
+\subsection{Normalization}
+
+\begin{itemize}
+    \item \textbf{1NF}: All attributes are atomic. Genres and cast/crew are
+          stored in separate linking tables.
+    \item \textbf{2NF}: Non-key attributes depend on the entire candidate key.
+          \textbf{\texttt{liked}} depends on both columns of the composite key.
+    \item \textbf{3NF}: No transitive dependencies exist. Descriptive data is
+          stored in the corresponding entity tables.
+\end{itemize}
+
+\subsection{Linking Tables}
+
+\begin{itemize}
+    \item \textbf{\textbf{\texttt{movie\_genres}}}: Connects movies and genres
+          in a many-to-many relationship.
+    \item \textbf{\textbf{\texttt{credits}}}: Connects movies and people, with
+          \textbf{\texttt{role}} indicating actors or directors.
+    \item \textbf{\textbf{\texttt{user\_feedback}}}: Connects users and movies,
+          with \textbf{\texttt{liked}} recording user preferences.
+\end{itemize}
+
+\subsection{Integrity Constraints}
+
+\begin{enumerate}
+    \item \textbf{Primary Keys}: Ensure unique, non-NULL key values.
+    \item \textbf{NOT NULL}: Enforce the presence of required attributes.
+    \item \textbf{Data Types}: Restrict values to their declared types.
+    \item \textbf{Duplicate Prevention}: Composite keys prevent duplicate links.
+          Application logic and Python sets handle data deduplication.
+    \item \textbf{Referential Integrity}: Foreign keys are omitted, so
+          references are validated by application logic.
+\end{enumerate}
+
+\section{Data Collection and Embeddings}
+
+Movie data is collected asynchronously from the TMDB API\footnote{TMDB API
+authentication and application setup:\\
+\scriptsize\url{https://developer.themoviedb.org/docs/authentication-application}}
+by \texttt{collect\_data.py}:\footnote{Project crawler source:\\
+\scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/crawler.py}}
+\begin{enumerate}
+    \item \textbf{Two-pass Discover crawl}: First fetch up to 500 pages sorted
+          by \texttt{popularity.desc}. Then run a targeted pass with
+          \texttt{with\_origin\_country=CN} and
+          \texttt{primary\_release\_date.gte = 2020-01-01} (up to 1,000 new
+          movies). Both passes use the TMDB Discover API.\footnote{TMDB Discover
+          API:\\
+          \scriptsize\url{https://developer.themoviedb.org/reference/discover-movie}}
+    \item \textbf{Deduplication \& cast limit}: Global \texttt{seen\_movie\_ids}
+          and \texttt{ON CONFLICT DO NOTHING} prevent duplicates across passes
+          and re-runs. To avoid collecting hundreds of thousands of minor
+          extras, only the top 8 cast members
+          (\texttt{MAX\_CAST\_PER\_MOVIE = 8}) and all directors are kept per
+          movie. Movie credits and person details come from the TMDB movie
+          details and person details APIs.\footnote{TMDB movie details:\\
+          \scriptsize\url{https://developer.themoviedb.org/reference/movie-details}}\footnote{TMDB
+          person details:\\
+          \scriptsize\url{https://developer.themoviedb.org/reference/person-details}}
+          Person details are fetched in chunks of 500.
+    \item \textbf{Embeddings}: Each movie's genres and overview are formatted as
+          \texttt{"Genres:...\textbackslash nDescription:..."} and encoded into
+          1024-dimensional normalized vectors using
+          \textbf{\texttt{\embeddingModel}}. The embedding implementation is in
+          \texttt{core/embeddings.py}.\footnote{Project embedding source:\\
+          \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/embeddings.py}}
+\end{enumerate}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}lr | lr@{}}
+        \toprule
+        \textbf{Metric}              & \textbf{Count / Share} & \textbf{Metric}                        &                              \textbf{Count / Share} \\
+        \midrule
+        Total movies collected       &        \texttt{10,879} & Movies with genres \& description      &                  \texttt{10,708} (\texttt{98.43\%}) \\
+        Chinese movies (\texttt{cn}) &         \texttt{1,149} & Unique people (\texttt{born} non-null) &                   \texttt{39,157} (\texttt{30,874}) \\
+        Recent Chinese (2020+)       &         \texttt{1,045} & Credit links (\texttt{A} / \texttt{D}) & \texttt{97,082} (\texttt{85,139} / \texttt{11,943}) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Collected dataset statistics in \texttt{db\_principles\_project2}.}
+    \label{tab:stats}
+\end{table}
+
+\section{Similarity Search}
+
+\subsection{Relative code}
+
+\begin{itemize}
+    \item Given a target \mintinline{text}{movie_id}, the application queries
+          PostgreSQL using \textbf{\texttt{pgvector}}'s cosine distance operator
+          (\mintinline{sql}{<=>}), and returns the \textbf{10 closest} movies
+          ordered by ascending cosine distance.
+    \item A python search script is \textbf{\textit{available on
+          Github}}\footnote{\mintinline{text}{search_similiar_movies.py} on
+          Github\\
+          \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/search_similar_movies.py}}.
+\end{itemize}
+\begin{minted}[escapeinside=||]{sql}
+WITH params AS (SELECT |\textcolor{red}{replace\_this\_with\_targeted\_movie\_id}| AS target_movie_id)
+SELECT
+    m.movie_id, m.title, s.summary,
+    s.embedding <=> (SELECT embedding FROM movie_summary WHERE movie_id = p.target_movie_id)
+    AS cosine_distance
+FROM
+    movies AS m
+    INNER JOIN movie_summary AS s ON m.movie_id = s.movie_id
+    INNER JOIN params AS p ON true
+WHERE
+    m.movie_id <> p.target_movie_id
+ORDER BY cosine_distance
+LIMIT 10;
+\end{minted}
+
+\subsection{Results and Discussion}
+
+I tested representative movies across different genres: \textbf{\textit{The
+Godfather}}, \textbf{\textit{Toy Story}}, \textbf{\textit{Titanic}}, and
+\textbf{\textit{The Matrix}}. Table~\ref{tab:results} lists the top-10 matches
+for each query, while Tables~\ref{tab:good_matches} and~\ref{tab:unexpected}
+summarize the main observations.
+
+\begin{table}[htbp]
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular}{@{}r l r c | r l r c@{}}
+        \toprule
+                         \multicolumn{4}{c|}{\textbf{Query: \textit{The Godfather}}}                  &            \multicolumn{4}{c}{\textbf{Query: \textit{Toy Story}}}            \\
+        \textbf{\#} & \textbf{Title}                                   & \textbf{ID} & \textbf{Dist.} & \textbf{\#} & \textbf{Title}                  & \textbf{ID} & \textbf{Dist.} \\
+        \midrule
+                  1 & The Godfather Part II                            &         313 &     0.1861     &           1 & Toy Story 2                     &        1211 &     0.2247     \\
+                  2 & The Godfather Part III                           &        1650 &     0.3097     &           2 & Toy Story 3                     &        1018 &     0.2628     \\
+                  3 & Blood Ties                                       &        1943 &     0.3659     &           3 & Hey There, It's Yogi Bear!      &        7959 &     0.3442     \\
+                  4 & Scarface                                         &        1586 &     0.3730     &           4 & Ted                             &        8590 &     0.3565     \\
+                  5 & Road to Perdition                                &        8429 &     0.3773     &           5 & Ramudu Bheemudu                 &        4470 &     0.3718     \\
+                  6 & Underworld U.S.A.                                &        8894 &     0.3844     &           6 & Stuart Little                   &        1210 &     0.3769     \\
+                  7 & Gangs of New York                                &         500 &     0.3900     &           7 & The Yearling                    &        5603 &     0.3833     \\
+                  8 & We Own the Night                                 &        6612 &     0.3935     &           8 & A Goofy Movie                   &        7529 &     0.3925     \\
+                  9 & La meglio giovent\`u                             &        6805 &     0.3943     &           9 & Love Streams                    &        4149 &     0.3998     \\
+                 10 & Suburbicon                                       &        7329 &     0.3990     &          10 & The Rugrats Movie               &        8796 &     0.4005     \\
+        \midrule
+                            \multicolumn{4}{c|}{\textbf{Query: \textit{Titanic}}}                     &           \multicolumn{4}{c}{\textbf{Query: \textit{The Matrix}}}            \\
+        \textbf{\#} & \textbf{Title}                                   & \textbf{ID} & \textbf{Dist.} & \textbf{\#} & \textbf{Title}                  & \textbf{ID} & \textbf{Dist.} \\
+        \midrule
+                  1 & A Countess from Hong Kong                        &        2233 &     0.4062     &           1 & Transcendence                   &        8879 &     0.3039     \\
+                  2 & Cavalcade                                        &         275 &     0.4066     &           2 & L'Odyss\'ee                     &        6077 &     0.3095     \\
+                  3 & Titanic                                          &        5765 &     0.4194     &           3 & 2001: A Space Odyssey           &         233 &     0.3095     \\
+                  4 & Meitantei Konan: Suihei Senj\=o no Sutoratej\=\i &        7767 &     0.4311     &           4 & Moscow 2017                     &        1962 &     0.3152     \\
+                  5 & Death on the Nile                                &        3930 &     0.4315     &           5 & The Terminator                  &        2643 &     0.3238     \\
+                  6 & Grey Gardens                                     &        4049 &     0.4381     &           6 & The Transformers: The Movie     &        4310 &     0.3256     \\
+                  7 & Piccadilly Incident                              &        4202 &     0.4426     &           7 & Transformers: Age of Extinction &         960 &     0.3315     \\
+                  8 & A Night to Remember                              &         657 &     0.4452     &           8 & The Girl in the Spider's Web    &        8993 &     0.3460     \\
+                  9 & Mother's Day                                     &        8035 &     0.4595     &           9 & WarGames                        &        2784 &     0.3490     \\
+                 10 & The Descendants                                  &        6016 &     0.4606     &          10 & Stealth                         &        8544 &     0.3531     \\
+        \bottomrule
+    \end{tabular}
+    \caption{
+        Top-10 closest movies by cosine distance for \textit{The Godfather},
+        \textit{Toy Story}, \textit{Titanic}, and \textit{The Matrix}.
+    }
+    \label{tab:results}
+\end{table}
+
+\subsubsection{Good Matches}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{8cm} >{\raggedright\arraybackslash}X @{}}
+        \toprule
+        \textbf{Query Movie}   & \textbf{Notable Matches (Rank, Cosine Dist.)}                                                                                                                                        & \textbf{Key Finding}                                                             \\
+        \midrule
+        \textit{The Godfather} & \textit{The Godfather Part II} (\#1, 0.1861)\newline \textit{The Godfather Part III} (\#2, 0.3097)\newline \textit{Blood Ties} (\#3, 0.3659)\newline \textit{Scarface} (\#4, 0.3730) & Captures franchise continuity and organized-crime / family-loyalty themes.       \\
+        \addlinespace[3pt]
+        \textit{Toy Story}     & \textit{Toy Story 2} (\#1, 0.2247)\newline \textit{Toy Story 3} (\#2, 0.2628)\newline \textit{Stuart Little} (\#6, 0.3769)\newline \textit{The Rugrats Movie} (\#10, 0.4005)         & Matches the central conflict (jealousy over a newcomer) beyond ``toy'' keywords. \\
+        \addlinespace[3pt]
+        \textit{Titanic}       & 1953's \textit{Titanic} (\#3, 0.4194)\newline \textit{Meitantei Konan: Suihei Senj\=o no Sutoratej\=\i} (\#4, 0.4311)\newline \textit{A Night to Remember} (\#8, 0.4452)             & Retrieves ship-and-iceberg disaster plots without relying on title overlap.      \\
+        \addlinespace[3pt]
+        \textit{The Matrix}    & \textit{Transcendence} (\#1, 0.3039)\newline \textit{The Terminator} (\#5, 0.3238)\newline \textit{WarGames} (\#9, 0.3490)                                                           & Groups AI control, technological singularity, and hacker-vs-system stories.      \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Representative good matches and semantic behaviors across queries.}
+    \label{tab:good_matches}
+\end{table}
+
+\subsubsection{Unexpected Results and Possible Causes}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.4cm} >{\raggedright\arraybackslash}X @{}}
+        \toprule
+        \textbf{Issue}                      & \textbf{Observed Example}                                                                                                                                                                                                                       & \textbf{Cause \& Potential Fix}                                                                                                                                                                                                 \\
+        \midrule
+        \textbf{Surface lexical bias}       & \textit{The Matrix} $\rightarrow$ \textit{The Transformers: The Movie}\newline (\#6, 0.3256)\newline \textit{Titanic} $\rightarrow$ \textit{Cavalcade} (\#2, 0.4066)\newline \textit{Titanic} $\rightarrow$ \textit{Grey Gardens} (\#6, 0.4381) & The model matches on specific words (e.g., \textit{``Autobot Matrix''}, \textit{``story of her life''}) rather than actual plot similarity. \textbf{Using longer, more detailed summaries} would help.                          \\
+        \addlinespace[3pt]
+        \textbf{Tone \& metadata blindness} & \textit{Toy Story} $\rightarrow$ \textit{Ted} (\#4, 0.3565)\newline \textit{Toy Story} $\rightarrow$ \textit{Love Streams} (\#9, 0.3998)\newline \textit{The Godfather} $\rightarrow$ \textit{Suburbicon} (\#10, 0.3990)                        & Only plot text is embedded; genre, tone, and audience are ignored (e.g., R-rated comedy matched with family animation). \textbf{Adding genre or year info} to the input, or \textbf{filtering results by metadata}, would help. \\
+        \addlinespace[3pt]
+        \textbf{Too-short summaries}        & \textit{Titanic} $\rightarrow$ \textit{Mother's Day} (\#9, 0.4595, 71 chars)\newline \textit{Toy Story} $\rightarrow$ \textit{Love Streams} (\#9, 0.3998, 74 chars)                                                                             & Some TMDB overviews are only one sentence, too vague to distinguish plots. \textbf{Using multiple sources} (e.g., Wikipedia, IMDb) as fallback \textbf{when a summary is too short} would give better embeddings.               \\
+        \bottomrule
+    \end{tabularx}
+    \caption{
+        Unexpected retrieval results, root causes, and potential improvements.
+    }
+    \label{tab:unexpected}
+\end{table}
+
+\section{Personalized Movie Recommendations}
+
+\subsection*{Recommendation Model in SQL}
+
+User feedback is seeded by \texttt{sql/seed\_feedback.sql} (clearing
+\texttt{user\_feedback} and \texttt{users} first). In
+\texttt{recommend\_movies.py}, candidate selection, score aggregation, and
+ranking are all done in one SQL query:
+\begin{itemize}
+    \item \textbf{Candidate selection}: Keep embedded movies that the user has
+          not rated yet (\mintinline{sql}{NOT EXISTS} in
+          \texttt{user\_feedback}).
+    \item \textbf{Score aggregation}: Compute the user's average cosine
+          similarity to liked movies ($\text{pos\_sim}$) and disliked movies
+          ($\text{neg\_sim}$), defaulting to $0.0$ if a set is empty.
+    \item \textbf{Linear scoring}:
+          $\text{score} = 1.0 \cdot \text{pos\_sim} - 0.5 \cdot \text{neg\_sim}$.
+    \item \textbf{Tie-breaking \& cold-start}:
+          \texttt{ORDER BY score DESC, release\_year DESC NULLS LAST, movie\_id
+              ASC LIMIT 10}.
+          For a cold-start user with no feedback, every movie has
+          $\text{score} = 0.0$, so newer movies break ties deterministically.
+\end{itemize}
+
+\subsection*{Experimental Results and Evaluation}
+
+We use \textbf{Genre Hit Rate@10} (share of top-10 recommendations matching
+liked genres while avoiding disliked genres) and \textbf{Cosine Margin}
+($\text{pos\_sim} - \text{neg\_sim}$) to evaluate the 5 test users:
+
+\begin{table}[H]
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{6.2cm} >{\raggedright\arraybackslash}X @{}}
+        \toprule
+        \textbf{User}        & \textbf{Feedback Profile}                   & \textbf{Top-3 Recommendations (Score)}                                                                                              & \textbf{Evaluation}                                              \\
+        \midrule
+        \texttt{alice} (1)   & Liked 4 sci-fi; disliked 3 family/romance   & \textit{Rogue One} (0.4886)\newline \textit{Earth Rescue Day} (0.4824)\newline \textit{Atlas} (0.4782)                              & Strong match: 10/10 sci-fi/action; avoids family animation.      \\
+        \addlinespace[2pt]
+        \texttt{bob} (2)     & Liked 4 crime/thriller; 0 dislikes          & \textit{Midnight Run} (0.6401)\newline \textit{48 Hrs.} (0.6399)\newline \textit{Batman: Year One} (0.6394)                         & Good genre alignment (crime/action), positive margin throughout. \\
+        \addlinespace[2pt]
+        \texttt{charlie} (3) & 0 likes; disliked 3 war/western             & \textit{Growth of God} (-0.0815)\newline \textit{Cinderella II} (-0.0856)\newline \textit{Cinderella} (-0.0931)                     & Avoids war/westerns, but defaults to unrelated animations.       \\
+        \addlinespace[2pt]
+        \texttt{diana} (4)   & Liked Chinese sci-fi + classics; disliked 2 & \textit{The Wandering Earth II} (0.4993)\newline \textit{Rogue One} (0.4920)\newline \textit{Star Wars: The Force Awakens} (0.4724) & Captures both Chinese and Hollywood sci-fi preferences.          \\
+        \addlinespace[2pt]
+        \texttt{eve} (5)     & No feedback (cold-start)                    & \textit{Fast Forever} (2028, 0.0000)\newline \textit{The Batman: Part II} (2028, 0.0000)\newline \textit{Shrek 5} (2027, 0.0000)    & Returns 10 distinct latest-year titles deterministically.        \\
+        \bottomrule
+    \end{tabularx}
+    \caption{Recommendation results across all five user feedback scenarios.}
+    \label{tab:recs}
+\end{table}
+
+\section{Limitations and Reproduction}
+
+\begin{itemize}
+    \item \textbf{Limitations}:
+          \begin{enumerate}
+              \item Cold-start recommendations are ranked by release year, so
+                    future-dated placeholder titles may appear before popular
+                    films.
+              \item Averaging similarity across all liked and disliked movies
+                    may blur preferences when a user likes different genres.
+              \item Similarity search was checked with a small number of
+                    examples; the results are qualitative, not a full relevance
+                    benchmark.
+          \end{enumerate}
+    \item \textbf{Reproduction}:
+          \begin{minted}{shell}
+python collect_data.py                  # full crawl, embeddings, and DB setup
+psql -d db_principles_project2 -f sql/seed_feedback.sql
+python search_similar_movies.py         # interactive similarity search
+python recommend_movies.py              # recommendations for all users
+\end{minted}
+\end{itemize}
+
+\printendnotes
+\end{document}
