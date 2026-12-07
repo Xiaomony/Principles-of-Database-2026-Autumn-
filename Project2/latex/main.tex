@@ -2,6 +2,7 @@
 
 \usepackage[margin=2.15cm]{geometry}
 \usepackage[T1]{fontenc}
+\usepackage{fontspec}
 \usepackage{lmodern}
 \usepackage{bold-extra}
 \usepackage{booktabs}
@@ -15,6 +16,7 @@
 \usepackage{titling}
 \usepackage{amsmath}
 \usepackage{enotez}
+\usepackage{refcount}
 \usepackage{graphicx}
 \usepackage{float}
 \usepackage{tikz}
@@ -53,6 +55,7 @@
 \setlength{\droptitle}{-8em}
 
 \newcommand{\embeddingModel}{Qwen/Qwen3-Embedding-0.6B}
+\newfontfamily\treefont{DejaVu Sans Mono}
 
 \begin{document}
 \maketitle
@@ -148,10 +151,10 @@ recommendation system on \textbf{PostgreSQL} with \textbf{\texttt{pgvector}}:
 
 \subsection{Changes from FilmDB}
 
-\textbf{\textit{\texttt{sql/db\_design.sql} \footnote{
-\mintinline{text}{db_design.sql} on Github\\
+\texttt{sql/db\_design.sql} \footnote{\mintinline{text}{sql/db_design.sql} on
+Github\\
 \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/sql/db_design.sql}}
-demonstrates the database design.}}
+\textbf{\textit{demonstrates the database design.}}
 
 \begin{itemize}
     \item \textbf{\texttt{genres} \& \texttt{movie\_genres}}: Added to store
@@ -159,7 +162,6 @@ demonstrates the database design.}}
     \item \textbf{\texttt{users} \& \texttt{user\_feedback}}: Added to store
           users and their \texttt{liked} (\texttt{TRUE}/\texttt{FALSE})
           feedbacks.
-    % replacing FilmDB's unused forum and auxiliary tables (\texttt{forum\_*}, \texttt{films\_francais}, \texttt{alt\_titles}, \texttt{merge\_people}, and \texttt{movie\_title\_ft\_index2}).
     \item \textbf{\texttt{movies}}: Added \texttt{summary}, \texttt{source}
           (\texttt{'TMDB'}), \texttt{external\_id}, and
           \texttt{embedding vector(1024)}
@@ -263,9 +265,9 @@ demonstrates the database design.}}
                 {
                     \begin{tabular}{@{}l@{}}
                         \normalsize\textbf{\textit{people}} \\
-                        \hline
-                        \texttt{person\_id (PK)}            \\
-                        \texttt{name}                       \\
+                        \hline \texttt{person\_id (PK)}     \\
+                        \texttt{first\_name}                \\
+                        \texttt{surname}                    \\
                         \texttt{born}                       \\
                         \texttt{died}
                     \end{tabular}
@@ -337,7 +339,7 @@ demonstrates the database design.}}
     \centering
     \footnotesize
     \setlength{\tabcolsep}{4pt}
-    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}X @{}}
+    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}X @{}}
         \toprule \textbf{Table} & \textbf{Primary Key} & \textbf{Candidate Keys}
         & \textbf{Main Functional Dependencies} \\
         \midrule
@@ -349,7 +351,8 @@ demonstrates the database design.}}
         \texttt{genre\_id} $\rightarrow$ \texttt{genre\_name} \\
 
         \texttt{people} & \texttt{person\_id} & \texttt{person\_id} &
-        \texttt{person\_id} $\rightarrow$ \texttt{name, born, died} \\
+        \texttt{person\_id} $\rightarrow$ \texttt{first\_name,surname,born,died}
+        \\
 
         \texttt{countries} & \texttt{country\_code} & \texttt{country\_code} &
         \texttt{country\_code} $\rightarrow$ \texttt{country\_name, continent}
@@ -377,6 +380,8 @@ demonstrates the database design.}}
 In particular, \texttt{user\_feedback} uses a composite primary key consisting
 of \texttt{user\_id} and \texttt{movie\_id}, ensuring that \textbf{each user can
 provide at most one feedback record for each movie}.
+
+\newpage
 
 \subsection{Normalization}
 
@@ -412,39 +417,127 @@ provide at most one feedback record for each movie}.
           references are validated by application logic.
 \end{enumerate}
 
+\section{Project Structure}
+
+The footnotes link to the \textbf{\textit{Github source}} of each Python file.
+
+\begin{center}
+    \setlength{\fboxsep}{7pt}
+    \fbox{\begin{minipage}{0.96\linewidth}
+            \small
+            \textbf{Project Root/}\par
+            \vspace{2pt}
+            \begin{tabular}{@{}p{5cm}@{\hspace{0.6em}}p{10.4cm}@{}}
+                {\treefont ├──}
+                \texttt{collect\_data.py}\footnote{\mintinline{text}{collect_data.py}
+                on Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/collect_data.py}}
+                & Initialize the database, collect records, create embeddings,
+                and insert data. \\
+                {\treefont ├──}
+                \texttt{search\_similar\_movies.py}\footnote{\mintinline{text}{search_similar_movies.py}
+                on Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/search_similar_movies.py}}
+                & Search for movies with similar embeddings. \\
+                {\treefont ├──}
+                \texttt{recommend\_movies.py}\footnote{\mintinline{text}{recommend_movies.py}
+                on Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/recommend_movies.py}}
+                & Rank unseen movies using positive and negative feedback. \\
+                {\treefont └──} \texttt{core/} & \\
+                \hspace{1.2em}{\treefont ├──}
+                \texttt{api.py}\footnote{\mintinline{text}{core/api.py} on
+                Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/api.py}}
+                & Send asynchronous TMDB requests and retry failed requests. \\
+                \hspace{1.2em}{\treefont ├──}
+                \texttt{config.py}\footnote{\mintinline{text}{core/config.py} on
+                Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/config.py}}
+                & Store API, crawl, model, and database settings. \\
+                \hspace{1.2em}{\treefont ├──}
+                \texttt{crawler.py}\footnote{\mintinline{text}{core/crawler.py}
+                on Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/crawler.py}}
+                & Collect and deduplicate movie, person, and credit data. \\
+                \hspace{1.2em}{\treefont ├──}
+                \texttt{embeddings.py}\footnote{\mintinline{text}{core/embeddings.py}
+                on Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/embeddings.py}}
+                & Generate normalized movie vectors. \\
+                \hspace{1.2em}{\treefont └──}
+                \texttt{database.py}\footnote{\mintinline{text}{core/database.py}
+                on Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/database.py}}
+                & Create the schema and insert records in batches.
+            \end{tabular}
+        \end{minipage}}
+\end{center}
+\newpage
+
 \section{Data Collection and Embeddings}
 
-Movie data is collected asynchronously from the TMDB API\footnote{TMDB API
-authentication and application setup:\\
-\scriptsize\url{https://developer.themoviedb.org/docs/authentication-application}}
-by \texttt{collect\_data.py}:\footnote{Project crawler source:\\
-\scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/crawler.py}}
+The collector uses TMDB's Discover, genre-list, movie-details, and
+person-details endpoints.\footnote{TMDB API references:\\
+\scriptsize\url{https://developer.themoviedb.org/reference/discover-movie}\\
+\url{https://developer.themoviedb.org/reference/movie-details}\\
+\url{https://developer.themoviedb.org/reference/person-details}\\
+\url{https://developer.themoviedb.org/reference/genre-movie-list}}
+
 \begin{enumerate}
-    \item \textbf{Two-pass Discover crawl}: First fetch up to 500 pages sorted
-          by \texttt{popularity.desc}. Then run a targeted pass with
-          \texttt{with\_origin\_country=CN} and
-          \texttt{primary\_release\_date.gte = 2020-01-01} (up to 1,000 new
-          movies). Both passes use the TMDB Discover API.\footnote{TMDB Discover
-          API:\\
-          \scriptsize\url{https://developer.themoviedb.org/reference/discover-movie}}
-    \item \textbf{Deduplication \& cast limit}: Global \texttt{seen\_movie\_ids}
-          and \texttt{ON CONFLICT DO NOTHING} prevent duplicates across passes
-          and re-runs. To avoid collecting hundreds of thousands of minor
-          extras, only the top 8 cast members
-          (\texttt{MAX\_CAST\_PER\_MOVIE = 8}) and all directors are kept per
-          movie. Movie credits and person details come from the TMDB movie
-          details and person details APIs.\footnote{TMDB movie details:\\
-          \scriptsize\url{https://developer.themoviedb.org/reference/movie-details}}\footnote{TMDB
-          person details:\\
-          \scriptsize\url{https://developer.themoviedb.org/reference/person-details}}
-          Person details are fetched in chunks of 500.
-    \item \textbf{Embeddings}: Each movie's genres and overview are formatted as
-          \texttt{"Genres:...\textbackslash nDescription:..."} and encoded into
-          1024-dimensional normalized vectors using
-          \textbf{\texttt{\embeddingModel}}. The embedding implementation is in
-          \texttt{core/embeddings.py}.\footnote{Project embedding source:\\
-          \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/core/embeddings.py}}
+    \item \textbf{Load genres}\\
+          Fetch the genre list once and build an ID-to-name map.
+    \item \textbf{Discover movies in two passes}
+          \begin{itemize}
+              \item Popular pass: sort by \textbf{\texttt{popularity.desc}}, up
+                    to \textbf{500 pages} and \textbf{20 results per page}.
+              \item Chinese pass: filter by
+                    \textbf{\texttt{with\_origin\_country=CN}} and
+                    \textbf{\texttt{primary\_release\_date.gte=2020-01-01}}; add
+                    up to \textbf{1,000 new movies}.
+          \end{itemize}
+    \item \textbf{Fetch details and credits}
+          \begin{itemize}
+              \item Request movie details with
+                    \textbf{\texttt{append\_to\_response=credits}}.\\
+                    Save title, release year, first origin country, genres, and
+                    overview.
+              \item Keep the first \textbf{8 cast members} by billing order and
+                    crew members whose job is \textit{Director}.\\
+                    Label credit rows \textbf{\texttt{A}} (actor) and
+                    \textbf{\texttt{D}} (director).
+          \end{itemize}
+    \item \textbf{Deduplicate and collect people}
+          \begin{itemize}
+              \item A shared movie-ID set avoids overlap between passes.
+                    Dictionaries and sets deduplicate people and credits
+                    globally.
+              \item Fetch person profiles in chunks of \textbf{500}. Use the
+                    credit name if a profile is unavailable.
+              \item Requests run asynchronously, capped at \textbf{16 concurrent
+                    requests}, and retry rate-limit/server errors up to five
+                    times.
+          \end{itemize}
+    \item \textbf{Build embeddings}
+          \begin{itemize}
+              \item Combine genre names and overview into
+                    \textbf{\texttt{Genres:...}} /
+                    \textbf{\texttt{Description:...}} summary text.
+              \item Encode summaries in batches of \textbf{128} (model batch
+                    size \textbf{32}) with \textbf{\texttt{\embeddingModel}}.
+              \item Normalize the output into \textbf{1024-dimensional} vector.
+          \end{itemize}
+    \item \textbf{Insert data}
+          \begin{itemize}
+              \item Insert movies, genres, people, and links in batches of
+                    \textbf{1,000}.
+              \item \textbf{\texttt{ON CONFLICT DO NOTHING}} makes repeated
+                    imports safe.
+          \end{itemize}
 \end{enumerate}
+
+For append-only collection, \textbf{\texttt{collect\_data.py --chinese-only}}
+first loads existing movie and person IDs, then processes only new records.
 
 \begin{table}[H]
     \centering
@@ -459,22 +552,19 @@ by \texttt{collect\_data.py}:\footnote{Project crawler source:\\
         \bottomrule
     \end{tabular}
     \caption{Collected dataset statistics in \texttt{db\_principles\_project2}.}
-    \label{tab:stats}
 \end{table}
 
 \section{Similarity Search}
 
-\subsection{Relative code}
+\subsection{Relative Code}
 
 \begin{itemize}
     \item Given a target \mintinline{text}{movie_id}, the application queries
           PostgreSQL using \textbf{\texttt{pgvector}}'s cosine distance operator
           (\mintinline{sql}{<=>}), and returns the \textbf{10 closest} movies
           ordered by ascending cosine distance.
-    \item A python search script is \textbf{\textit{available on
-          Github}}\footnote{\mintinline{text}{search_similiar_movies.py} on
-          Github\\
-          \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/search_similar_movies.py}}.
+    \item The search implementation is described in the project structure
+          above\hyperlink{enz.4}{\textsuperscript{4}}.
 \end{itemize}
 \begin{minted}[escapeinside=||]{sql}
 WITH params AS (SELECT |\textcolor{red}{replace\_this\_with\_targeted\_movie\_id}| AS target_movie_id)
