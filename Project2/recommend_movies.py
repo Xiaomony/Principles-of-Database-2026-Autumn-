@@ -66,7 +66,49 @@ SELECT
     summary
 FROM
     candidates
-ORDER BY score DESC, release_year DESC NULLS LAST, movie_id ASC
+ORDER BY
+    score DESC,
+    pos_sim DESC,
+    neg_sim ASC,
+    release_year DESC NULLS LAST,
+    movie_id ASC
+LIMIT %s;
+"""
+
+COLD_START_QUERY = """
+WITH global_stats AS (
+    SELECT
+        COALESCE(AVG(CASE WHEN liked THEN 1.0 ELSE 0.0 END), 0.5) AS global_rate
+    FROM user_feedback
+),
+movie_stats AS (
+    SELECT
+        movie_id,
+        COUNT(*) AS total,
+        COUNT(*) FILTER (WHERE liked) AS likes
+    FROM user_feedback
+    GROUP BY movie_id
+)
+SELECT
+    m.movie_id,
+    m.title,
+    m.release_year,
+    m.country_code,
+    0.0 AS pos_sim,
+    0.0 AS neg_sim,
+    (COALESCE(s.likes, 0) + 5.0 * g.global_rate)
+        / (COALESCE(s.total, 0) + 5.0) AS score,
+    m.summary
+FROM
+    movies AS m
+    LEFT JOIN movie_stats AS s USING (movie_id)
+    CROSS JOIN global_stats AS g
+ORDER BY
+    score DESC,
+    pos_sim DESC,
+    neg_sim ASC,
+    release_year DESC NULLS LAST,
+    movie_id ASC
 LIMIT %s;
 """
 
@@ -94,9 +136,17 @@ def recommend_movies(
     limit: int = 10,
 ) -> list[tuple[Any, ...]]:
     cur.execute(
-        RECOMMEND_MOVIES_QUERY,
-        (user_id, user_id, pos_weight, neg_weight, limit),
+        "SELECT EXISTS (SELECT 1 FROM user_feedback WHERE user_id = %s)",
+        (user_id,),
     )
+    has_feedback = bool(cur.fetchone()[0])
+    if has_feedback:
+        cur.execute(
+            RECOMMEND_MOVIES_QUERY,
+            (user_id, user_id, pos_weight, neg_weight, limit),
+        )
+    else:
+        cur.execute(COLD_START_QUERY, (limit,))
     return cur.fetchall()
 
 

@@ -7,6 +7,7 @@
 \usepackage{bold-extra}
 \usepackage{booktabs}
 \usepackage{tabularx}
+\usepackage{multirow}
 \usepackage{enumitem}
 \usepackage{xcolor}
 \definecolor{darkblue}{HTML}{6394BD}
@@ -94,6 +95,11 @@ recommendation system on \textbf{PostgreSQL} with \textbf{\texttt{pgvector}}:
           Collected data, SQL, and recommendations were checked against the
           project database.
 \end{itemize}
+
+{\large\textit{\textbf{Source Code}}:}\\
+{\scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/tree/main/Project2}}\\
+For a detailed explanation of each file, please check the \textit{Project
+Structure} section below~\ref{sec:project-structure}.
 
 \section{Environment and Tools}
 \label{sec:environment-and-tools}
@@ -418,6 +424,7 @@ provide at most one feedback record for each movie}.
 \end{enumerate}
 
 \section{Project Structure}
+\label{sec:project-structure}
 
 The footnotes link to the \textbf{\textit{Github source}} of each Python file.
 
@@ -556,15 +563,15 @@ first loads existing movie and person IDs, then processes only new records.
 
 \section{Similarity Search}
 
-\subsection{Relative Code}
+\subsection{Implementation}
 
 \begin{itemize}
     \item Given a target \mintinline{text}{movie_id}, the application queries
           PostgreSQL using \textbf{\texttt{pgvector}}'s cosine distance operator
           (\mintinline{sql}{<=>}), and returns the \textbf{10 closest} movies
           ordered by ascending cosine distance.
-    \item The search implementation is described in the project structure
-          above\hyperlink{enz.4}{\textsuperscript{4}}.
+    \item The search implementation is in
+          \texttt{search\_similar\_movies.py}\hyperlink{enz.4}{\textsuperscript{4}}.
 \end{itemize}
 \begin{minted}[escapeinside=||]{sql}
 WITH params AS (SELECT |\textcolor{red}{replace\_this\_with\_targeted\_movie\_id}| AS target_movie_id)
@@ -680,65 +687,266 @@ summarize the main observations.
 
 \section{Personalized Movie Recommendations}
 
-\subsection*{Recommendation Model in SQL}
+\subsection{Recommendation Model in SQL}
 
-User feedback is seeded by \texttt{sql/seed\_feedback.sql} (clearing
-\texttt{user\_feedback} and \texttt{users} first). In
-\texttt{recommend\_movies.py}, candidate selection, score aggregation, and
-ranking are all done in one SQL query:
+\begin{enumerate}
+    \item \textbf{Initialize Feedbacks}: Seed user feedbacks by
+          \texttt{sql/seed\_feedback.sql}\footnote{\mintinline{text}{sql/seed_feedback.sql}
+          on Github:\\
+          \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/sql/seed_feedback.sql}}.
+    \item \textbf{Select Candidates}: Keep embedded movies that the user has not
+          rated yet.
+    \item \textbf{Evaluate Scores}:
+          \begin{itemize}
+              \item For a movie, compute its average cosine similarity to liked
+                    movies (\texttt{pos\_sim}) and disliked movies
+                    (\texttt{neg\_sim}), \textbf{defaulting to $0.0$} if a user
+                    has no liked/disliked movies.
+              \item \textbf{\texttt{score = pos\_factor × pos\_sim - neg\_factor
+                        × neg\_sim}}.
+              \item We will \textbf{\textit{compare different factors}} and
+                    assess their performance on recommendations.
+          \end{itemize}
+    \item \textbf{Tie-breaking}:\\
+          Use the following standards for ranking. \textbf{Fallback to next one}
+          if the current standard is the same:
+          \begin{itemize}
+              \item \textbf{\texttt{score}} from highest to lowest
+              \item \textbf{\texttt{pos\_sim}} from highest to lowest
+              \item \textbf{\texttt{neg\_sim}} from lowest to highest
+              \item \textbf{latest non-NULL release year} first; NULL years come
+                    last
+              \item smaller \textbf{\texttt{movie\_id}} comes first
+          \end{itemize}
+          \begin{minted}{sql}
+ORDER BY score DESC, pos_sim DESC, neg_sim ASC, release_year DESC NULLS LAST, movie_id ASC
+          \end{minted}
+    \item \textbf{Cold-start}:\\
+          For a user with no feedback, calculate a smoothed like rate from all
+          users' feedback:
+          \[
+              \mathrm{score}(m)
+              = \frac{L_m + 5C}{N_m + 5},\qquad C
+              = \frac{\#\{\text{liked feedback}\}}{\#\{\text{all feedback}\}}.
+          \]
+          \begin{itemize}
+              \item $L_m$: likes for movie $m$; $N_m$: all feedback for $m$.
+              \item Use smoothing constant 5; if there is no feedback, set
+                    $C = 0.5$.
+              \item Use the same ranking method above for cold-start.
+          \end{itemize}
+\end{enumerate}
+
+\subsection{Implementation}
+
+In \texttt{recommend\_movies.py}\hyperlink{enz.5}{\textsuperscript{5}}:
 \begin{itemize}
-    \item \textbf{Candidate selection}: Keep embedded movies that the user has
-          not rated yet (\mintinline{sql}{NOT EXISTS} in
-          \texttt{user\_feedback}).
-    \item \textbf{Score aggregation}: Compute the user's average cosine
-          similarity to liked movies ($\text{pos\_sim}$) and disliked movies
-          ($\text{neg\_sim}$), defaulting to $0.0$ if a set is empty.
-    \item \textbf{Linear scoring}:
-          $\text{score} = 1.0 \cdot \text{pos\_sim} - 0.5 \cdot \text{neg\_sim}$.
-    \item \textbf{Tie-breaking \& cold-start}:
-          \texttt{ORDER BY score DESC, release\_year DESC NULLS LAST, movie\_id
-              ASC LIMIT 10}.
-          For a cold-start user with no feedback, every movie has
-          $\text{score} = 0.0$, so newer movies break ties deterministically.
+    \item Feedback exists: run the content-based query below.
+    \item No feedback: run the global-popularity query; both paths return the
+          same result columns.
 \end{itemize}
 
-\subsection*{Experimental Results and Evaluation}
+\begin{minted}[escapeinside=||]{sql}
+WITH user_rated AS (
+    SELECT
+        f.movie_id, f.liked, m.embedding
+    FROM user_feedback AS f
+        INNER JOIN movies AS m ON m.movie_id = f.movie_id
+    WHERE
+        f.user_id = |\textcolor{red}{user\_id}|
+        AND m.embedding IS NOT NULL
+),
+candidates AS (
+    SELECT
+        m.movie_id, m.title, m.release_year, m.country_code, m.summary,
+        COALESCE(AVG(1.0 - (m.embedding <=> r.embedding)) FILTER (WHERE r.liked), 0.0) AS pos_sim,
+        COALESCE(AVG(1.0 - (m.embedding <=> r.embedding)) FILTER (WHERE NOT r.liked), 0.0) AS neg_sim
+    FROM movies AS m
+        LEFT JOIN user_rated AS r ON true
+    WHERE
+        m.embedding IS NOT NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM user_feedback AS uf
+            WHERE uf.user_id = |\textcolor{red}{user\_id}| AND uf.movie_id = m.movie_id
+        )
+    GROUP BY m.movie_id, m.title, m.release_year, m.country_code, m.summary
+)
+SELECT
+    movie_id, title, release_year, country_code, pos_sim, neg_sim,
+    (|\textcolor{red}{pos\_factor}| * pos_sim - |\textcolor{red}{neg\_factor}| * neg_sim) AS score, summary
+FROM candidates
+ORDER BY score DESC, pos_sim DESC, neg_sim ASC, release_year DESC NULLS LAST, movie_id ASC
+LIMIT 10;
+\end{minted}
 
-We use \textbf{Genre Hit Rate@10} (share of top-10 recommendations matching
-liked genres while avoiding disliked genres) and \textbf{Cosine Margin}
-($\text{pos\_sim} - \text{neg\_sim}$) to evaluate the 5 test users:
+\subsection{Experimental Results}
+
+We compare the top-three recommendations under three factor settings:
+\begin{itemize}
+    \item Default: \texttt{(pos\_factor, neg\_factor) = (1.0, 0.5)}.
+    \item Lower positive weight: \texttt{(0.75, 0.5)}.
+    \item Stronger negative penalty: \texttt{(1.0, 1.0)}.
+\end{itemize}
+The table lists the top three movies for each user and factor setting.
 
 \begin{table}[H]
     \centering
     \scriptsize
-    \setlength{\tabcolsep}{4pt}
-    \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{6.2cm} >{\raggedright\arraybackslash}X @{}}
+    \setlength{\tabcolsep}{2.5pt}
+    \renewcommand{\arraystretch}{1.12}
+    \begin{tabular}{
+            @{}
+            >{\centering\arraybackslash}m{0.78cm}
+            >{\centering\arraybackslash}m{0.78cm}
+            >{\centering\arraybackslash}m{1.5cm}
+            >{\raggedright\arraybackslash}m{2.55cm}
+            >{\raggedright\arraybackslash}m{2.45cm}
+            >{\raggedright\arraybackslash}m{6cm}
+            @{}
+        }
         \toprule
-        \textbf{User}        & \textbf{Feedback Profile}                   & \textbf{Top-3 Recommendations (Score)}                                                                                              & \textbf{Evaluation}                                              \\
+        \textbf{Pos.}                   & \textbf{Neg.}                  & \textbf{User}                                    & \textbf{Like profile}                                                       & \textbf{Dislike profile}                                   & \textbf{Recommended movie (score)}             \\
         \midrule
-        \texttt{alice} (1)   & Liked 4 sci-fi; disliked 3 family/romance   & \textit{Rogue One} (0.4886)\newline \textit{Earth Rescue Day} (0.4824)\newline \textit{Atlas} (0.4782)                              & Strong match: 10/10 sci-fi/action; avoids family animation.      \\
-        \addlinespace[2pt]
-        \texttt{bob} (2)     & Liked 4 crime/thriller; 0 dislikes          & \textit{Midnight Run} (0.6401)\newline \textit{48 Hrs.} (0.6399)\newline \textit{Batman: Year One} (0.6394)                         & Good genre alignment (crime/action), positive margin throughout. \\
-        \addlinespace[2pt]
-        \texttt{charlie} (3) & 0 likes; disliked 3 war/western             & \textit{Growth of God} (-0.0815)\newline \textit{Cinderella II} (-0.0856)\newline \textit{Cinderella} (-0.0931)                     & Avoids war/westerns, but defaults to unrelated animations.       \\
-        \addlinespace[2pt]
-        \texttt{diana} (4)   & Liked Chinese sci-fi + classics; disliked 2 & \textit{The Wandering Earth II} (0.4993)\newline \textit{Rogue One} (0.4920)\newline \textit{Star Wars: The Force Awakens} (0.4724) & Captures both Chinese and Hollywood sci-fi preferences.          \\
-        \addlinespace[2pt]
-        \texttt{eve} (5)     & No feedback (cold-start)                    & \textit{Fast Forever} (2028, 0.0000)\newline \textit{The Batman: Part II} (2028, 0.0000)\newline \textit{Shrek 5} (2027, 0.0000)    & Returns 10 distinct latest-year titles deterministically.        \\
+        \multirow{15}{*}{\texttt{1.0}}  & \multirow{15}{*}{\texttt{0.5}} & \multirow{3}{*}{\textbf{\small\texttt{alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{Earth Rescue Day} (0.4557)             \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Red Planet} (0.4520)                   \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Atlas} (0.4498)                        \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.6059)                \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Midnight Run} (0.6057)                 \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Donnie Brasco} (0.6057)                \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.3588)                      \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{An American Pickle} (0.3546)           \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Jack Frost} (0.3529)                   \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Predator} (0.4938)                 \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{The Tomorrow War} (0.4920)             \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Star Trek Beyond} (0.4889)             \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
+                                        &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Dune} (0.8021)                         \\
+                                        &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Arrival} (0.8021)                      \\
+        \midrule
+        \multirow{15}{*}{\texttt{0.75}} & \multirow{15}{*}{\texttt{0.5}} & \multirow{3}{*}{\textbf{\small\texttt{alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{Earth Rescue Day} (0.3016)             \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Tenet} (0.3005)                        \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{The Colony} (0.2991)                   \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.4545)                \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Midnight Run} (0.4543)                 \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Donnie Brasco} (0.4543)                \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.2287)                      \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Falling for Christmas} (0.2224)        \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Imagine That} (0.2220)                 \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Tomorrow War} (0.3337)             \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{The Predator} (0.3292)                 \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Independence Day: Resurgence} (0.3249) \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
+                                        &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Dune} (0.8021)                         \\
+                                        &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Arrival} (0.8021)                      \\
+        \midrule
+        \multirow{15}{*}{\texttt{1.0}}  & \multirow{15}{*}{\texttt{1.0}} & \multirow{3}{*}{\textbf{\small\texttt{alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{The Colony} (0.3049)                   \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Tenet} (0.3023)                        \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{The Creator} (0.2952)                  \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.6059)                \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Midnight Run} (0.6057)                 \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Donnie Brasco} (0.6057)                \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.1970)                      \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Falling for Christmas} (0.1943)        \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Disenchanted} (0.1922)                 \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Tomorrow War} (0.3507)             \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Pacific Rim} (0.3404)                  \\
+                                        &                                &                                                  &                                                                             &                                                            & \textit{Independence Day: Resurgence} (0.3352) \\
+        \addlinespace[3pt]
+        \cmidrule(lr){3-6}
+        \addlinespace[1pt]
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
+                                        &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Dune} (0.8021)                         \\
+                                        &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Arrival} (0.8021)                      \\
         \bottomrule
-    \end{tabularx}
-    \caption{Recommendation results across all five user feedback scenarios.}
-    \label{tab:recs}
+    \end{tabular}
+    % \caption{Top-three recommendations rerun with three positive and negative
+    %     similarity weight settings. Scores are rounded to four decimal places.}
 \end{table}
+
+\subsection{Evaluation}
+
+We evaluate Top-10 results against the held-out relevant movies in
+\texttt{sql/test\_set.csv}:
+\begin{itemize}
+    \item \textbf{Precision@10}: relevant recommendations divided by 10.
+    \item \textbf{Recall@10}: relevant recommendations divided by 5 held-out
+          relevant movies.
+    \item \textbf{NDCG@10}: binary-gain discounted cumulative gain, normalized
+          by the ideal ranking of the five relevant movies.
+\end{itemize}
+Scores are averaged over the five users. The table also shows hits for each user
+in the order Alice/Bob/Charlie/Diana/Eve; each value is hits out of five.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{@{} l c c c c @{}}
+        \toprule
+        \textbf{Factors (pos, neg)} &     \textbf{Hits A/B/C/D/E}      & \textbf{P@10} & \textbf{R@10} & \textbf{NDCG@10} \\
+        \midrule
+        \texttt{(1.0, 0.5)}         & \texttt{0/5, 0/5, 0/5, 0/5, 0/5} &     0.000     &     0.000     &      0.000       \\
+        \texttt{(0.75, 0.5)}        & \texttt{0/5, 0/5, 0/5, 0/5, 0/5} &     0.000     &     0.000     &      0.000       \\
+        \texttt{(1.0, 1.0)}         & \texttt{0/5, 0/5, 0/5, 0/5, 0/5} &     0.000     &     0.000     &      0.000       \\
+        \bottomrule
+    \end{tabular}
+    \caption{Macro-averaged Top-10 metrics for the three factor settings.}
+    \label{tab:recommendation_metrics}
+\end{table}
+
+\begin{itemize}
+    \item None of the 25 held-out relevant movies appeared in a user's Top-10
+          list, so all three metrics are zero for every setting.
+    \item The factor settings reorder some personalized lists, but none
+          retrieved a held-out target. Bob has no dislikes, so
+          \texttt{neg\_factor} does not affect his scores; Eve's cold-start
+          ranking ignores both factors.
+    \item On this small, curated test set, the content-based and cold-start
+          recommenders both miss the held-out targets. The results indicate weak
+          retrieval for these examples; they are not a broad quality benchmark.
+\end{itemize}
 
 \section{Limitations and Reproduction}
 
 \begin{itemize}
     \item \textbf{Limitations}:
           \begin{enumerate}
-              \item Cold-start recommendations are ranked by release year, so
-                    future-dated placeholder titles may appear before popular
-                    films.
+              \item If the global feedback table is empty, every cold-start
+                    score falls back to $0.5$; future-dated placeholder titles
+                    can then rank first by release year.
               \item Averaging similarity across all liked and disliked movies
                     may blur preferences when a user likes different genres.
               \item Similarity search was checked with a small number of
