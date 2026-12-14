@@ -6,6 +6,7 @@
 \usepackage{lmodern}
 \usepackage{bold-extra}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{tabularx}
 \usepackage{multirow}
 \usepackage{enumitem}
@@ -78,6 +79,9 @@ recommendation system on \textbf{PostgreSQL} with \textbf{\texttt{pgvector}}:
     \item \textbf{Personalized recommendation}: Score unrated candidates in SQL
           using a linear combination of average similarity to liked and disliked
           movies, returning \texttt{10} distinct recommendations per user.
+    \item \textbf{Natural Language Query}: Use an LLM to translate
+          natural-language questions into validated, read-only PostgreSQL
+          queries.
 \end{enumerate}
 
 \textbf{External dependencies and AI use}:
@@ -157,7 +161,7 @@ Structure} section below~\ref{sec:project-structure}.
 
 \subsection{Changes from FilmDB}
 
-\texttt{sql/db\_design.sql}~\hyperlink{enz.11}{\textsuperscript{11}}
+\texttt{sql/db\_design.sql}~\hyperlink{enz.12}{\textsuperscript{12}}
 \textbf{\textit{demonstrates the database design.}}
 
 \begin{itemize}
@@ -191,10 +195,13 @@ Structure} section below~\ref{sec:project-structure}.
     \resizebox{\textwidth}{!}{%
         \begin{tikzpicture}[
                 tbl/.style={
-                    draw, rounded corners=2pt, inner sep=6pt, font=\scriptsize,
+                    draw,
+                    rounded corners=2pt,
+                    inner sep=6pt,
+                    font=\scriptsize,
                     align=left
                 },
-                card/.style={ font=\scriptsize, fill=white, inner sep=2pt }
+                card/.style={font=\scriptsize,fill=white,inner sep=2pt}
             ]
 
             % ==========================================
@@ -202,103 +209,95 @@ Structure} section below~\ref{sec:project-structure}.
             % ==========================================
 
             % Movies
-            \node[tbl, minimum width=3cm] (movies) at (0,0)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{movies}} \\
-                        \hline
-                        \texttt{movie\_id (PK)}             \\
-                        \texttt{title}                      \\
-                        \texttt{release\_year}              \\
-                        \texttt{summary}                    \\
-                        \texttt{country\_code}              \\
-                        \texttt{source}                     \\
-                        \texttt{external\_id}               \\
-                        \texttt{embedding}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (movies) at (0,0) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{movies}} \\
+                    \hline
+                    \texttt{movie\_id (PK)}             \\
+                    \texttt{title}                      \\
+                    \texttt{release\_year}              \\
+                    \texttt{summary}                    \\
+                    \texttt{country\_code}              \\
+                    \texttt{source}                     \\
+                    \texttt{external\_id}               \\
+                    \texttt{embedding}
+                \end{tabular}
+            };
 
             % Countries
-            \node[tbl, minimum width=3cm] (countries) at (0,3.5)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{countries}} \\
-                        \hline
-                        \texttt{country\_code (PK)}            \\
-                        \texttt{country\_name}                 \\
-                        \texttt{continent}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (countries) at (0,3.5) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{countries}} \\
+                    \hline
+                    \texttt{country\_code (PK)}            \\
+                    \texttt{country\_name}                 \\
+                    \texttt{continent}
+                \end{tabular}
+            };
 
             % Movie_Genres
-            \node[tbl, minimum width=3cm] (movie_genres) at (-5,0)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{movie\_genres}} \\
-                        \hline
-                        \texttt{movie\_id (PK*)}                   \\
-                        \texttt{genre\_id (PK*)}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (movie_genres) at (-5,0) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{movie\_genres}} \\
+                    \hline
+                    \texttt{movie\_id (PK*)}                   \\
+                    \texttt{genre\_id (PK*)}
+                \end{tabular}
+            };
 
             % Genres
-            \node[tbl, minimum width=3cm] (genres) at (-5,-3.5)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{genres}} \\
-                        \hline
-                        \texttt{genre\_id (PK)}             \\
-                        \texttt{genre\_name}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (genres) at (-5,-3.5) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{genres}} \\
+                    \hline
+                    \texttt{genre\_id (PK)}             \\
+                    \texttt{genre\_name}
+                \end{tabular}
+            };
 
             % Credits
-            \node[tbl, minimum width=3cm] (credits) at (5,0)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{credits}} \\
-                        \hline
-                        \texttt{movie\_id (PK*)}             \\
-                        \texttt{person\_id (PK*)}            \\
-                        \texttt{role (PK*)}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (credits) at (5,0) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{credits}} \\
+                    \hline
+                    \texttt{movie\_id (PK*)}             \\
+                    \texttt{person\_id (PK*)}            \\
+                    \texttt{role (PK*)}
+                \end{tabular}
+            };
 
             % People
-            \node[tbl, minimum width=3cm] (people) at (5,3.4)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{people}} \\
-                        \hline \texttt{person\_id (PK)}     \\
-                        \texttt{first\_name}                \\
-                        \texttt{surname}                    \\
-                        \texttt{born}                       \\
-                        \texttt{died}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (people) at (5,3.4) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{people}} \\
+                    \hline \texttt{person\_id (PK)}     \\
+                    \texttt{first\_name}                \\
+                    \texttt{surname}                    \\
+                    \texttt{born}                       \\
+                    \texttt{died}
+                \end{tabular}
+            };
 
             % User_Feedback
-            \node[tbl, minimum width=3cm] (user_feedback) at (0,-3.5)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{user\_feedback}} \\
-                        \hline
-                        \texttt{user\_id (PK*)}                     \\
-                        \texttt{movie\_id (PK*)}                    \\
-                        \texttt{liked}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (user_feedback) at (0,-3.5) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{user\_feedback}} \\
+                    \hline
+                    \texttt{user\_id (PK*)}                     \\
+                    \texttt{movie\_id (PK*)}                    \\
+                    \texttt{liked}
+                \end{tabular}
+            };
 
             % Users
-            \node[tbl, minimum width=3cm] (users) at (5,-3.5)
-                {
-                    \begin{tabular}{@{}l@{}}
-                        \normalsize\textbf{\textit{users}} \\
-                        \hline
-                        \texttt{user\_id (PK)}             \\
-                        \texttt{user\_name}
-                    \end{tabular}
-                };
+            \node[tbl, minimum width=3cm] (users) at (5,-3.5) {
+                \begin{tabular}{@{}l@{}}
+                    \normalsize\textbf{\textit{users}} \\
+                    \hline
+                    \texttt{user\_id (PK)}             \\
+                    \texttt{user\_name}
+                \end{tabular}
+            };
 
             % ==========================================
             % Relationships
@@ -454,6 +453,12 @@ The footnotes link to the \textbf{\textit{Github source}} of project files.
                 on Github:\\
                 \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/evaluate_pairwise.py}}
                 & Compute Pairwise Accuracy for the three factor settings. \\
+                {\treefont ├──}
+                \texttt{natural\_language\_query.py}\footnote{\mintinline{text}{natural_language_query.py}
+                on Github:\\
+                \scriptsize\url{https://github.com/Xiaomony/Principles-of-Database-2026-Autumn-/blob/main/Project2/natural_language_query.py}}
+                & Convert natural-language questions to validated, read-only
+                SQL. \\
                 {\treefont ├──} \texttt{core/} & \\
                 {\treefont │   ├──}
                 \texttt{api.py}\footnote{\mintinline{text}{core/api.py} on
@@ -711,7 +716,7 @@ summarize the main observations.
 
 \begin{enumerate}
     \item \textbf{Initialize Feedbacks}: Seed user feedbacks by
-          \texttt{sql/seed\_feedback.sql}~\hyperlink{enz.12}{\textsuperscript{12}}.
+          \texttt{sql/seed\_feedback.sql}~\hyperlink{enz.13}{\textsuperscript{13}}.
     \item \textbf{Select Candidates}: Keep embedded movies that the user has not
           rated yet.
     \item \textbf{Evaluate Scores}:
@@ -825,87 +830,87 @@ The table lists the top three movies for each user and factor setting.
         \toprule
         \textbf{Pos.}                   & \textbf{Neg.}                  & \textbf{User}                                    & \textbf{Like profile}                                                       & \textbf{Dislike profile}                                   & \textbf{Recommended movie (score)}             \\
         \midrule
-        \multirow{15}{*}{\texttt{1.0}}  & \multirow{15}{*}{\texttt{0.5}} & \multirow{3}{*}{\textbf{\small\texttt{alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{Earth Rescue Day} (0.4557)             \\
+        \multirow{15}{*}{\texttt{1.0}}  & \multirow{15}{*}{\texttt{0.5}} & \multirow{3}{*}{\textbf{\small\texttt{Alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{Earth Rescue Day} (0.4557)             \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Red Planet} (0.4520)                   \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Atlas} (0.4498)                        \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.6059)                \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.6059)                \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Midnight Run} (0.6057)                 \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Donnie Brasco} (0.6057)                \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.3588)                      \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.3588)                      \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{An American Pickle} (0.3546)           \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Jack Frost} (0.3529)                   \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Predator} (0.4938)                 \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Predator} (0.4938)                 \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{The Tomorrow War} (0.4920)             \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Star Trek Beyond} (0.4889)             \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
                                         &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Dune} (0.8021)                         \\
                                         &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Arrival} (0.8021)                      \\
         \midrule
-        \multirow{15}{*}{\texttt{0.75}} & \multirow{15}{*}{\texttt{0.5}} & \multirow{3}{*}{\textbf{\small\texttt{alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{Earth Rescue Day} (0.3016)             \\
+        \multirow{15}{*}{\texttt{0.75}} & \multirow{15}{*}{\texttt{0.5}} & \multirow{3}{*}{\textbf{\small\texttt{Alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{Earth Rescue Day} (0.3016)             \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Tenet} (0.3005)                        \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{The Colony} (0.2991)                   \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.4545)                \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.4545)                \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Midnight Run} (0.4543)                 \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Donnie Brasco} (0.4543)                \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.2287)                      \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.2287)                      \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Falling for Christmas} (0.2224)        \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Imagine That} (0.2220)                 \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Tomorrow War} (0.3337)             \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Tomorrow War} (0.3337)             \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{The Predator} (0.3292)                 \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Independence Day: Resurgence} (0.3249) \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
                                         &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Dune} (0.8021)                         \\
                                         &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Arrival} (0.8021)                      \\
         \midrule
-        \multirow{15}{*}{\texttt{1.0}}  & \multirow{15}{*}{\texttt{1.0}} & \multirow{3}{*}{\textbf{\small\texttt{alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{The Colony} (0.3049)                   \\
+        \multirow{15}{*}{\texttt{1.0}}  & \multirow{15}{*}{\texttt{1.0}} & \multirow{3}{*}{\textbf{\small\texttt{Alice}}}   & \multirow{3}{*}{\shortstack[l]{Sci-fi\\Mind-bending}}                       & \multirow{3}{*}{\shortstack[l]{Family animation\\Romance}} & \textit{The Colony} (0.3049)                   \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Tenet} (0.3023)                        \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{The Creator} (0.2952)                  \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.6059)                \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Bob}}}     & \multirow{3}{*}{\shortstack[l]{Crime\\Thriller\\Drama}}                     & \multirow{3}{*}{None}                                      & \textit{The Counselor} (0.6059)                \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Midnight Run} (0.6057)                 \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Donnie Brasco} (0.6057)                \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.1970)                      \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Charlie}}} & \multirow{3}{*}{\shortstack[l]{Comedy\\Drama\\Adventure}}                   & \multirow{3}{*}{\shortstack[l]{War\\Western}}              & \textit{The Kid} (0.1970)                      \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Falling for Christmas} (0.1943)        \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Disenchanted} (0.1922)                 \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Tomorrow War} (0.3507)             \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Diana}}}   & \multirow{3}{*}{\shortstack[l]{Chinese sci-fi\\Hollywood sci-fi\\Classics}} & \multirow{3}{*}{\shortstack[l]{Drama\\Explicit content}}   & \textit{The Tomorrow War} (0.3507)             \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Pacific Rim} (0.3404)                  \\
                                         &                                &                                                  &                                                                             &                                                            & \textit{Independence Day: Resurgence} (0.3352) \\
         \addlinespace[3pt]
         \cmidrule(lr){3-6}
         \addlinespace[1pt]
-                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
+                                        &                                & \multirow{3}{*}{\textbf{\small\texttt{Eve}}}     &                                  \multicolumn{2}{c}{\multirow{3}{*}{\textbf{Cold-start: no feedback}}}                                   & \textit{Dune: Part Two} (0.8021)               \\
                                         &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Dune} (0.8021)                         \\
                                         &                                &                                                  &                                                           \multicolumn{2}{c}{}                                                           & \textit{Arrival} (0.8021)                      \\
         \bottomrule
@@ -921,7 +926,7 @@ We evaluate users with feedback using \textbf{Pairwise Accuracy (PA)}.
 \begin{itemize}
     \item For other 4 users, each have 20 relevant and 20 irrelevant held-out
           movies in
-          \texttt{sql/test\_set.csv}~\hyperlink{enz.13}{\textsuperscript{13}}.
+          \texttt{sql/test\_set.csv}~\hyperlink{enz.14}{\textsuperscript{14}}.
           None is in that user's training feedback.
     \item Compare model scores for all 400 relevant--irrelevant pairs per
           user.\\
@@ -959,6 +964,99 @@ We evaluate users with feedback using \textbf{Pairwise Accuracy (PA)}.
 \end{center}
 \textbf{\textit{The implementation of evaluation and PA calculation is on
 Github~\hyperlink{enz.5}{\textsuperscript{5}}.}}
+
+\section{Natural Language Query}
+
+\subsection{Implementation}
+
+The feature turns one natural-language question into a read-only database query.
+Its implementation is in
+\textbf{\texttt{natural\_language\_query.py}}\hyperlink{enz.6}{\textsuperscript{6}}.
+\begin{enumerate}
+    \item \textbf{Prepare a Role}: Create a role with only read privilege on
+          public schemas.
+    \item \textbf{Generate SQL}: Send the question and schema context to the
+          \textit{OpenAI API}. Require JSON with a SQL query, a short
+          explanation, or an \textbf{unprocessable-request} response.
+    \item \textbf{Validate}: Parse SQL with \textbf{\texttt{sqlglot}}. Allow one
+          \textbf{\texttt{SELECT}} or read-only \textbf{\texttt{WITH}} query
+          over listed tables and columns. Reject writes, locks, unknown objects,
+          and unsupported functions.
+    \item \textbf{Execute}: Use the configured \textbf{read-only role} in a
+          read-only transaction. Apply a \textbf{5-second} statement timeout and
+          return at most \textbf{100 rows}.
+    \item \textbf{Recover}: Retry once for selected SQL syntax or schema errors;
+          validate the corrected query again before execution.
+\end{enumerate}
+
+\subsection{Results}
+
+\begin{table}[H]
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.12}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}m{3cm}>{\raggedright\arraybackslash}m{8.9cm}>{\raggedright\arraybackslash}m{4.2cm}@{}}
+        \toprule \textbf{Natural-language question} & \textbf{SQL} &
+        \textbf{Query result} \\
+        \midrule \parbox[c]{2.7cm}{Show the four most recent movies.} &
+        \begin{minipage}[c]{8.9cm}
+            \begin{minted}[linenos=false,fontsize=\scriptsize]{sql}
+SELECT title, release_year FROM movies
+ORDER BY release_year DESC NULLS LAST,
+    movie_id ASC LIMIT 4;
+            \end{minted}
+        \end{minipage}
+        &
+        \parbox[c]{4.2cm}{\shortstack[l]{Fast Forever (2028)\\The Batman: Part
+                II (2028)\\Shrek 5 (2027)\\The Nightingale (2027)}}
+        \\
+        \midrule \parbox[c]{2.7cm}{Show four US movies released in 2020.} &
+        \begin{minipage}[c]{8.9cm}
+            \begin{minted}[linenos=false,fontsize=\scriptsize]{sql}
+SELECT m.title, m.release_year FROM movies AS m
+    JOIN countries AS c ON c.country_code = m.country_code
+WHERE m.release_year = 2020 AND c.country_name = 'United States'
+ORDER BY m.title ASC, m.movie_id ASC LIMIT 4;
+            \end{minted}
+        \end{minipage}
+        &
+        \parbox[c]{4.2cm}{\shortstack[l]{2 Hearts (2020)\\A Babysitter's Guide
+                to \\\quad  Monster Hunting (2020)\\A Call to Spy (2020)\\After
+                We Collided (2020)}}
+        \\
+        \midrule \parbox[c]{2.7cm}{Show the four newest drama movies.} &
+        \begin{minipage}[c]{8.9cm}
+            \begin{minted}[linenos=false,fontsize=\scriptsize]{sql}
+SELECT m.title, m.release_year FROM movies AS m
+    JOIN movie_genres AS mg ON mg.movie_id = m.movie_id
+    JOIN genres AS g ON g.genre_id = mg.genre_id
+WHERE g.genre_name = 'Drama'
+ORDER BY m.release_year DESC NULLS LAST, m.movie_id ASC LIMIT 4;
+            \end{minted}
+        \end{minipage}
+        &
+        \parbox[c]{4.2cm}{\shortstack[l]{The Batman: Part II (2028)\\The
+                Nightingale (2027)\\Lords of War (2027)\\Wife \& Dog (2027)}}
+        \\
+        \midrule
+        \parbox[c]{3cm}{Show four newest China movies with ASCII-only titles.} &
+        \begin{minipage}[c]{8.9cm}
+            \begin{minted}[linenos=false,fontsize=\scriptsize]{sql}
+SELECT m.title, m.release_year FROM movies AS m
+    JOIN countries AS c ON c.country_code = m.country_code
+WHERE c.country_name = 'China' AND m.title ~ '^[ -~]+$'
+ORDER BY m.release_year DESC NULLS LAST, m.movie_id ASC LIMIT 4;
+            \end{minted}
+        \end{minipage}
+        &
+        \parbox[c]{4.2cm}{\shortstack[l]{The Wandering Earth III (2027)\\A Girl
+                Unknown (2027)\\Light Pillar (2027)\\Boonie Bears: Inseparable
+                (2027)}}
+        \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 \section{Limitations}
 

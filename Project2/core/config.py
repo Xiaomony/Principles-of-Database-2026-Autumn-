@@ -26,10 +26,17 @@ CHINESE_DISCOVER_PARAMS = {
 
 # data base settings
 EMBEDDING_MODEL_NAME = "Qwen/Qwen3-Embedding-0.6B"
-PSYCOPG_CONNECTION_INFO = "dbname=db_principles_project2 user=admin"
+DATABASE_NAME = "db_principles_project2"
+DEFAULT_USER_NAME = "admin"
+PSYCOPG_CONNECTION_INFO = f"dbname={DATABASE_NAME} user={DEFAULT_USER_NAME}"
+
+# natural language query
+QUERY_USER_NAME = "query_user"  # for natural language query
+PSYCOPG_QUERY_ONLY_CONNECTION_INFO = f"dbname={DATABASE_NAME} user={QUERY_USER_NAME}"
+OPENAI_API_KEY_FILE_PATH = "./OpenAI_api_key.txt"
 
 SCHEMA_NAME = "public"
-DATABASE_INIT = sql.SQL("""
+DATABASE_INIT = sql.SQL(f"""
 CREATE SCHEMA public;
 CREATE EXTENSION vector;
 
@@ -88,6 +95,11 @@ CREATE TABLE user_feedback (
     liked bool NOT NULL,
     PRIMARY KEY (user_id, movie_id)
 );
+
+CREATE USER {QUERY_USER_NAME};
+GRANT CONNECT ON DATABASE db_principles_project2 TO {QUERY_USER_NAME};
+GRANT USAGE ON SCHEMA public TO {QUERY_USER_NAME};
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO {QUERY_USER_NAME};
 
 INSERT INTO countries VALUES ('dz', 'Algeria', 'AFRICA');
 INSERT INTO countries VALUES ('ao', 'Angola', 'AFRICA');

@@ -1,4 +1,5 @@
 TMDB_api_token.txt
+OpenAI_api_key.txt
 not_found_movies*.csv
 __pycache__/
 

@@ -59,6 +59,11 @@ CREATE TABLE user_feedback (
     PRIMARY KEY (user_id, movie_id)
 );
 
+CREATE USER query_user;
+GRANT CONNECT ON DATABASE db_principles_project2 TO query_user;
+GRANT USAGE ON SCHEMA public TO query_user;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO query_user;
+
 INSERT INTO countries VALUES ('dz', 'Algeria', 'AFRICA');
 INSERT INTO countries VALUES ('ao', 'Angola', 'AFRICA');
 INSERT INTO countries VALUES ('bj', 'Benin', 'AFRICA');
